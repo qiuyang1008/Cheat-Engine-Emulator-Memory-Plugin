@@ -2,7 +2,7 @@
 # Format: relative_path_under_autorun|version|category
 # Categories: core | lang | adapter
 
-emurpm.lua|2.0.0|core
+emurpm.lua|2.0.1|core
 emurpm/updater.lua|1.0.0|core
 emurpm/lang/en.lua|1.0.0|lang
 emurpm/lang/zh_cn.lua|1.0.0|lang

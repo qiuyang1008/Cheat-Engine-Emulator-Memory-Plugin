@@ -10,7 +10,7 @@
 -- ============================================================================
 
 emurpm = emurpm or {}
-emurpm.VERSION = "2.0.0"
+emurpm.VERSION = "2.0.1"
 emurpm.META = {
   author = "Riki",
   github = "https://github.com/qiuyang1008/CheatEngine-Emulator-Memory-Plugin",
@@ -1916,6 +1916,8 @@ autoAssemble([[
   label(rpm_next)
   label(rpm_hit)
   label(rpm_done)
+  label(rpm_oob)
+  label(rpm_oob_ret)
   label(rpm_ptr32_le)
   label(rpm_chk_raw)
   label(rpm_raw_lo_ok)
@@ -1930,6 +1932,8 @@ autoAssemble([[
   label(wpm_next)
   label(wpm_hit)
   label(wpm_done)
+  label(wpm_oob)
+  label(wpm_oob_ret)
   label(wpm_prot_ok)
   label(wpm_ret_zero)
   label(wpm_exit)
@@ -1994,6 +1998,13 @@ autoAssemble([[
   cmp rdx,[rsi+18]
   jae rpm_next
 
+  // 完整区间边界检查：确保 [rdx, rdx + r9) 不溢出且不越过当前映射区域末尾
+  mov rax,rdx
+  add rax,r9
+  jc rpm_oob
+  cmp rax,[rsi+18]
+  ja rpm_oob
+
   sub rdx,[rsi+00]
   add rdx,[rsi+08]
   jmp rpm_hit
@@ -2008,6 +2019,17 @@ autoAssemble([[
   pop rsi
   rpm_native:
   jmp kernel32.ReadProcessMemory
+
+  rpm_oob:
+  mov rax,[rsp+38]
+  test rax,rax
+  jz rpm_oob_ret
+  mov qword ptr [rax],0
+  rpm_oob_ret:
+  pop rdi
+  pop rsi
+  xor eax,eax
+  ret
 
   rpm_hit:
   cmp r9,8
@@ -2121,6 +2143,12 @@ autoAssemble([[
   cmp edx,[esi+18]
   jae rpm_next
 
+  mov eax,edx
+  add eax,[esp+1C]
+  jc rpm_oob
+  cmp eax,[esi+18]
+  ja rpm_oob
+
   sub edx,[esi+00]
   add edx,[esi+08]
   mov [esp+14],edx
@@ -2137,6 +2165,18 @@ autoAssemble([[
   pop esi
   rpm_native:
   jmp kernel32.ReadProcessMemory
+
+  rpm_oob:
+  mov eax,[esp+20]
+  test eax,eax
+  jz rpm_oob_ret
+  mov dword ptr [eax],0
+  rpm_oob_ret:
+  pop edx
+  pop edi
+  pop esi
+  xor eax,eax
+  ret 14
   [/32-bit]
 
   // ==================== WriteProcessMemory Hook ====================
@@ -2157,6 +2197,13 @@ autoAssemble([[
   cmp rdx,[rsi+18]
   jae wpm_next
 
+  // 完整区间边界检查：严禁跨区域写入污染相邻宿主机内存
+  mov rax,rdx
+  add rax,r9
+  jc wpm_oob
+  cmp rax,[rsi+18]
+  ja wpm_oob
+
   sub rdx,[rsi+00]
   add rdx,[rsi+08]
   jmp wpm_hit
@@ -2171,6 +2218,17 @@ autoAssemble([[
   pop rsi
   wpm_native:
   jmp kernel32.WriteProcessMemory
+
+  wpm_oob:
+  mov rax,[rsp+38]
+  test rax,rax
+  jz wpm_oob_ret
+  mov qword ptr [rax],0
+  wpm_oob_ret:
+  pop rdi
+  pop rsi
+  xor eax,eax
+  ret
 
   wpm_hit:
   push rbx
@@ -2267,6 +2325,7 @@ autoAssemble([[
   ret
   [/64-bit]
 
+  // 注：32 位 CE 分支仅执行完整区间边界检查与地址转换；只读页穿透提权仅在 64 位 CE 分支启用
   [32-bit]
   cmp dword ptr [esp+04],-1
   je wpm_native
@@ -2285,6 +2344,12 @@ autoAssemble([[
   cmp edx,[esi+18]
   jae wpm_next
 
+  mov eax,edx
+  add eax,[esp+1C]
+  jc wpm_oob
+  cmp eax,[esi+18]
+  ja wpm_oob
+
   sub edx,[esi+00]
   add edx,[esi+08]
   mov [esp+14],edx
@@ -2301,6 +2366,18 @@ autoAssemble([[
   pop esi
   wpm_native:
   jmp kernel32.WriteProcessMemory
+
+  wpm_oob:
+  mov eax,[esp+20]
+  test eax,eax
+  jz wpm_oob_ret
+  mov dword ptr [eax],0
+  wpm_oob_ret:
+  pop edx
+  pop edi
+  pop esi
+  xor eax,eax
+  ret 14
   [/32-bit]
 
   // ==================== VirtualQueryEx Hook ====================
