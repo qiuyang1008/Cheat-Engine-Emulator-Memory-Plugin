@@ -28,8 +28,8 @@ Instead of scanning random, ever-changing PC host addresses, this plugin maps em
 | **Mesen** | SNES / GBA / NES / GB / GBC / SMS / PCE / WS | **Active**: Platform Main RAM (+ NES/FDS/MMC5 WRAM, GB HRAM, SA-1/SuperFX, PCE Super CD & Arcade 2MB)<br>**Standby**: Save RAM / ROM | Dynamic `MesenCore.dll` export analysis, 7-console hardware-size fingerprinting |
 
 ## 📦 Installation
-1. Download the latest ZIP from **[Releases](https://github.com/qiuyang1008/CheatEngine-Emulator-Memory-Plugin/releases)** (or click **Code → Download ZIP**).
-2. Extract and merge the `autorun` folder into your **Cheat Engine** installation directory so the file layout looks like this:
+1. Download the latest release ZIP from **[Releases](https://github.com/qiuyang1008/CheatEngine-Emulator-Memory-Plugin/releases)** and extract `emurpm.lua` + the `emurpm` folder **directly into `Cheat Engine/autorun/`** *(if you downloaded via `Code → Download ZIP`, copy the contents inside its `autorun/` folder into `Cheat Engine/autorun/`)*.
+2. Make sure your directory layout looks like this:
 
 ```text
 Cheat Engine/autorun/
