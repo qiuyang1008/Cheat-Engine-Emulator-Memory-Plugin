@@ -4,7 +4,7 @@
 
 **Dynamic emulator memory discovery · Console-native address mapping · Custom Guest/Host mappings**
 
-EmuRPM is a **Cheat Engine `autorun` plugin suite for emulator memory discovery and address mapping**. It identifies supported emulator processes, resolves their game-memory regions, and exposes those regions in Cheat Engine through the corresponding console-native virtual address layout.
+EmuRPM is a **Cheat Engine (CE) `autorun` plugin suite for emulator memory discovery and address mapping**. It identifies supported emulator processes, resolves their game-memory regions, and exposes those regions in Cheat Engine through the corresponding console-native virtual address layout.
 
 Emulators may relocate memory arenas, split or merge allocations, and change internal layouts between builds. EmuRPM adapters therefore use emulator-specific runtime structures, memory-region topology, API queries, and structural signatures to locate memory instead of relying solely on a user-maintained host base address or a per-game pointer chain.
 
