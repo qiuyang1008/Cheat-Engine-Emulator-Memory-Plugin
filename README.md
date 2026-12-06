@@ -1,26 +1,21 @@
 # CheatEngine-Emulator-Memory-Plugin (EmuRPM)
 
-[English](#english) | [简体中文](#简体中文)
-
----
-
-<a id="english"></a>
-## English
+**English** | [简体中文](./README_CN.md)
 
 A drop-in **Cheat Engine** `autorun` plugin suite for **emulator memory virtualization & zero-AOB auto-addressing**.
 
 Instead of scanning random, ever-changing PC host addresses, this plugin maps emulator guest memory directly to each console's **native OS virtual addresses** — making **Cheat Engine scans, multi-level pointers, and console cheat codes (Atmosphère, CWCheat, ARDS, PAR)** work **1:1 seamlessly**.
 
-### ✨ Key Features
+## ✨ Key Features
 - **Zero-Config Plugin Architecture**: Drop into `Cheat Engine/autorun/`. Automatically detects attached emulators with zero manual `.ct` addressing scripts.
 - **Native Virtual Addresses & Cheat Code Compatibility**: Addresses in Cheat Engine directly match native console memory maps and cheat formats (`[040]/[041]/[042]` Atmosphère, `CW+...` CWCheat, `02xxxxxx` ARDS, `7E/7F/40/70` SNES PAR, etc.).
-- **Smart 32-bit Pointer Purification (`EmuPtr32Mode`)**: Seamlessly dereferences 32-bit guest multi-level pointers in 64-bit Cheat Engine (with distinct ARM LE, MIPS LE + mirror stripping, and Big-Endian `bswap` modes, zero collateral damage to Doubles/Floats).
-- **Read-Only Page Write-Through (`EmuWPM`)**: Safely modifies values on `PAGE_READONLY` / GPU-tracked guest pages via whitelisted temporary `PAGE_EXECUTE_READWRITE` elevation and restore.
-- **Dynamic 12–128 Region High-DPI UI**: Smooth custom scrollbar UI tested at up to 200% DPI, per-process persistent manual profiles (for unsupported emulators), and one-click `Auto Address` switching between auto & manual override.
-- **Hot-Pluggable Languages & Adapters**: Drop any new `*.lua` into `autorun/emurpm/adapters/` or `autorun/emurpm/lang/` to auto-register.
-- **Built-in Updater**: Silent startup check + one-click incremental updates (updates existing files and fetches newly supported emulators/languages) with GitHub + jsDelivr dual-source fallback.
+- **Smart 32-bit Pointer Purification (`EmuPtr32Mode`)**: Seamlessly dereferences 32-bit guest multi-level pointers in 64-bit Cheat Engine (with distinct ARM LE, MIPS LE + mirror stripping, and Big-Endian `bswap` modes — zero collateral damage to Doubles/Floats).
+- **Read-Only Page Write-Through (`EmuWPM`)**: Safely modifies values on `PAGE_READONLY` / GPU-tracked guest pages via whitelisted temporary `PAGE_EXECUTE_READWRITE` elevation and automatic restore.
+- **Dynamic 12–128 Region High-DPI UI**: Smooth custom-scrollbar UI tested at up to 200% DPI, per-process persistent manual profiles (for unsupported emulators), and one-click `Auto Address` switching between full auto and manual override.
+- **Hot-Pluggable Languages & Adapters**: Drop any new `*.lua` into `autorun/emurpm/adapters/` or `autorun/emurpm/lang/` to auto-register without editing core code.
+- **Built-in Updater**: Non-blocking startup check + one-click incremental updates (updates existing files and fetches newly supported emulators/languages) with GitHub + jsDelivr dual-source fallback.
 
-### 🎮 Supported Emulators
+## 🎮 Supported Emulators
 
 | Emulator | Platform | Mapped Regions (Default Active / Standby) | Highlights |
 | :--- | :--- | :--- | :--- |
@@ -32,9 +27,9 @@ Instead of scanning random, ever-changing PC host addresses, this plugin maps em
 | **Snes9x** *(64 & 32-bit)* | SNES / SFC | **Active**: `SnesWRAM (0x7E0000)` + SA-1 `SnesBWRAM (0x400000)` / SuperFX `SnesFxRAM (0x700000)`<br>**Standby**: `SnesSRAM`, `SnesROM`, `CX4/OBC1` | Version-independent `Map[4096]` static anchor, 3-Byte type & FastScan OFF auto-guard |
 | **Mesen** | SNES / GBA / NES / GB / GBC / SMS / PCE / WS | **Active**: Platform Main RAM (+ NES/FDS/MMC5 WRAM, GB HRAM, SA-1/SuperFX, PCE Super CD & Arcade 2MB)<br>**Standby**: Save RAM / ROM | Dynamic `MesenCore.dll` export analysis, 7-console hardware-size fingerprinting |
 
-### 📦 Installation
-1. Download this repository (**Code → Download ZIP**).
-2. Copy the `autorun` folder (containing `emurpm.lua` and the `emurpm/` subfolder) into your **Cheat Engine** installation directory so it merges into `Cheat Engine/autorun/`:
+## 📦 Installation
+1. Download the latest ZIP from **[Releases](https://github.com/qiuyang1008/CheatEngine-Emulator-Memory-Plugin/releases)** (or click **Code → Download ZIP**).
+2. Extract and merge the `autorun` folder into your **Cheat Engine** installation directory so the file layout looks like this:
 
 ```text
 Cheat Engine/autorun/
@@ -56,47 +51,20 @@ Cheat Engine/autorun/
 
 3. Restart **Cheat Engine**. You will see **`Emulator Memory`** in the top menu bar.
 
-### 🚀 Quick Start
-1. Open your emulator and attach Cheat Engine to it.
-2. Click **`Emulator Memory` → `Apply Emu Mapping [Ready: <Emulator>]`** (or check **`Auto-apply mapping on process attach`** in `Configure Memory Mapping` for hands-free activation).
-3. Scan values, trace multi-level pointers, or enter console cheat addresses directly!
-4. For unsupported emulators, click **`Apply Emu Mapping [Manual Setup]`** — manual configurations are automatically saved per process name.
+## 🚀 Quick Start
+1. Open your emulator and attach Cheat Engine to its process.
+2. Click **`Emulator Memory` → `Apply Emu Mapping [Ready: <Emulator>]`** (or enable **`Auto-apply mapping on process attach`** in `Configure Memory Mapping` for automatic activation).
+3. Scan values, trace multi-level pointers, or enter native console cheat addresses directly.
+4. Need to tweak regions or enable standby modules (e.g., `NsSubSdk`, `CtrCRO`, `SnesROM`)? Edit in `Configure Memory Mapping` and click **`Apply`** to enter `[<Emulator>·Manual]` mode; click **`Auto Address`** then **`Apply`** anytime to return to full auto mode.
+5. For unsupported emulators, click **`Apply Emu Mapping [Manual Setup]`** — manual profiles are saved automatically per process name.
+6. Console logging is silent by default; enable **`Enable Debug Log`** inside **`About & Updates`** whenever you want verbose diagnostic output.
 
----
-
-<a id="简体中文"></a>
-## 简体中文
-
-一套面向 **Cheat Engine** 的 `autorun` 模拟器自动寻址与原生内存虚拟化插件套件。
-
-告别每次重启模拟器都乱跳的宿主机内存地址——本插件将模拟器的客户机内存按**游戏机原生虚拟地址**直接映射到 CE 中，让 **CE 常规扫描、多级指针追踪与各平台金手指地址（大气层 / CWCheat / ARDS / PAR）实现 1:1 无缝通用**。
-
-### ✨ 核心亮点
-- **零配置插件化运行**：放进 `Cheat Engine/autorun/` 即自动加载，附加模拟器后自动识别，无需再手动打开/勾选各类寻址 CT 表。
-- **原生虚拟地址，与金手指 1:1 通用**：Switch 大气层三基址（`[040] NsMain` / `[041] NsHeap` / `[042] NsAlias`）、PSP `CW+偏移`、NDS `02xxxxxx`、3DS `00/08/14/30`、SFC `7E/7F/40/70` 全部零心算直连。
-- **零误伤 32 位多级指针净化 (`EmuPtr32Mode`)**：64 位 CE 无缝解析 32 位主机多级指针，按主机架构细分为 ARM 小端、MIPS 小端+镜像剥离、大端 `bswap` 模式，不误伤浮点与双精度数。
-- **只读页安全穿透写入 (`EmuWPM`)**：针对 Switch GPU 写追踪只读页与只读静态常量，支持白名单校验临时提权写入并自动还原保护属性。
-- **高分屏防留白 UI + 手动配置按进程记忆**：支持 12~128 槽位自绘滑块滚动（200% DPI 实测无错位）；未内置支持的模拟器支持按进程名自动记忆手动配置；随时可在“全自动 / 模拟器手动微调 / 纯手动”间无缝切换。
-- **中英双语自动适配 & 热插拔扩展**：自动跟随 CE / Windows 语言（默认英文兜底），支持在菜单即时切换；新模拟器或新语言包丢进 `adapters/` 或 `lang/` 目录即可自动识别。
-- **内置一键更新器**：启动静默后台检查（不卡顿、不私自覆盖），支持**存量文件更新**与**新增模拟器/语言包增量拉取**（GitHub + jsDelivr 双源容灾）。
-
-### 📦 安装步骤
-1. 点击页面右上角绿色按钮 **`Code` → `Download ZIP`** 下载压缩包并解压。
-2. 将压缩包内的 `autorun` 文件夹合并复制到你的 **Cheat Engine 安装目录**（确保 `emurpm.lua` 与 `emurpm` 文件夹位于 `Cheat Engine/autorun/` 下）。
-3. 重启 **Cheat Engine**，顶部菜单栏会出现 **`Emulator Memory`**。
-
-### 🚀 使用方式
-1. 打开模拟器并在 CE 中附加（Attach）该模拟器进程。
-2. 点击顶部菜单 **`Emulator Memory` → `应用模拟映射 [待生效: 模拟器名]`** 即可开始自动寻址与映射。
-   - 如希望每次附加自动生效，打开 `配置模拟映射关系` 勾选 **`附加进程时自动应用映射`** 即可。
-3. 需要微调区域或勾选待命区（如 `NsSubSdk`、`CtrCRO`、`SnesROM`）时，在配置窗口修改后点 **`应用映射`** 即切为 `[模拟器·手动]`；想恢复全自动只需点顶部的 **`自动寻址`** 再点 **`应用映射`**。
-4. 如需排查问题查看控制台日志，可在 **`关于与更新`** 弹窗中勾选 **`输出调试日志`**（默认静默关闭）。
-
----
-
-### 🤝 Contributing / 反馈与贡献
+## 🤝 Contributing & Feedback
 - Found a bug or want a new emulator supported? Please open an **[Issue](https://github.com/qiuyang1008/CheatEngine-Emulator-Memory-Plugin/issues)**.
 - Adding a new language or emulator adapter only requires dropping a single `.lua` file into `autorun/emurpm/lang/` or `autorun/emurpm/adapters/`.
 
-### 📄 License
+## 🙏 Acknowledgments
+The core API-hooking foundation (`ReadProcessMemory` / `WriteProcessMemory` / `VirtualQueryEx`) is built upon and extensively rewritten from the original [`emurpm.lua`](https://github.com/cheat-engine/cheat-engine/blob/master/Cheat%20Engine/bin/autorun/emurpm.lua) by **Dark Byte (Cheat Engine)**. Special thanks to Dark Byte for creating Cheat Engine and pioneering emulator memory remapping.
+
+## 📄 License
 Licensed under **GNU General Public License v3.0 (GPL-3.0)** — Author: **Riki**.
