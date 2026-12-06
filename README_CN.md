@@ -28,8 +28,8 @@
 | **Mesen** | SFC / GBA / FC / GB / GBC / SMS / PCE / WS | **激活**：各机种主内存（含 FC 磁碟机/MMC5 双 RAM、GB 高速零页、SA-1/SuperFX、PCE 超级光盘与 2MB 街机卡）<br>**待命**：存档 RAM / 只读 ROM | 动态反汇编 `MesenCore.dll` 导出表，7 大机种硬件尺寸指纹自动识别 |
 
 ## 📦 安装步骤
-1. 前往 **[Releases 发布页](https://github.com/qiuyang1008/CheatEngine-Emulator-Memory-Plugin/releases)** 下载最新版 ZIP 压缩包（或点页面右上角 **`Code` → `Download ZIP`**）。
-2. 解压后，将压缩包内的 **`autorun`** 文件夹合并复制到你的 **Cheat Engine 安装目录**，确保目录结构如下：
+1. 前往 **[Releases 发布页](https://github.com/qiuyang1008/CheatEngine-Emulator-Memory-Plugin/releases)** 下载最新版 ZIP 压缩包，将解压出来的 **`emurpm.lua`** 与 **`emurpm`** 文件夹**直接放入 `Cheat Engine/autorun/` 目录内** *(若通过页面右上角 `Code → Download ZIP` 下载，请将其中的 `autorun/` 文件夹内容合并复制到 `Cheat Engine/autorun/`)*。
+2. 确认最终目录结构如下：
 
 ```text
 Cheat Engine/autorun/
