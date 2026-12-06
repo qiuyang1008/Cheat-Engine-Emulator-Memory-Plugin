@@ -10,7 +10,7 @@
 -- ============================================================================
 
 emurpm = emurpm or {}
-emurpm.VERSION = "2.0.1"
+emurpm.VERSION = "2.1.0"
 emurpm.META = {
   author = "Riki",
   github = "https://github.com/qiuyang1008/CheatEngine-Emulator-Memory-Plugin",
@@ -43,6 +43,8 @@ emurpm.formDirtyManual     = false
 emurpm.currentProcKey      = ""
 emurpm.lastOpenedPid       = getOpenedProcessID() or 0
 emurpm.pendingNativeCleanup = false
+emurpm.bypassDepth         = 0
+emurpm.pausedForPreview    = false
 emurpm.hasUpdateAvailable  = false
 emurpm.updater             = nil
 
@@ -355,40 +357,34 @@ function emurpm.regSym(name, addr)
   end
 end
 
--- 供所有模拟器插件复用的原生内存旁路执行器（执行扫描期间临时恢复 Windows 原生 API，完毕立即还原）
+-- 供所有模拟器插件复用的原生内存按线程旁路执行器（仅当前线程走 Windows 原生 API，支持嵌套且无全局摘钩竞态）
+local function getCurrentThreadIdSafe()
+  local fn = getAddressSafe("kernel32.GetCurrentThreadId", true)
+  if fn and fn ~= 0 and executeCodeLocal then
+    local tid = executeCodeLocal(fn)
+    if type(tid) == "number" and tid > 0 then return tid end
+  end
+  return nil
+end
+
 function emurpm.withNativeMemory(fn)
-  local countAddr = getAddressSafe("EmuRegionCount", true)
-  local savedCount = (countAddr and countAddr ~= 0) and readIntegerLocal(countAddr) or 0
-  local wasActive = (emurpm.isActive == true) or (savedCount and savedCount > 0)
-
-  if wasActive then
-    if onAPIPointerChange then onAPIPointerChange(nil) end
-    if windows_ReadProcessMemory then
-      setAPIPointer(1, windows_ReadProcessMemory)
-      setAPIPointer(2, windows_WriteProcessMemory)
-      setAPIPointer(3, windows_VirtualQueryEx)
+  local bypassAddr = getAddressSafe("EmuBypassTid", true)
+  local tid = getCurrentThreadIdSafe()
+  if bypassAddr and bypassAddr ~= 0 and tid then
+    local prevDepth = emurpm.bypassDepth or 0
+    emurpm.bypassDepth = prevDepth + 1
+    if prevDepth == 0 then
+      writeIntegerLocal(bypassAddr, tid)
     end
-    if countAddr and countAddr ~= 0 then
-      writeIntegerLocal(countAddr, 0)
+    local ok, r1, r2, r3, r4, r5, r6, r7, r8 = pcall(fn)
+    emurpm.bypassDepth = math.max(0, (emurpm.bypassDepth or 1) - 1)
+    if emurpm.bypassDepth == 0 then
+      writeIntegerLocal(bypassAddr, 0)
     end
+    if not ok then error(r1) end
+    return r1, r2, r3, r4, r5, r6, r7, r8
   end
-
-  local ok, r1, r2, r3, r4, r5, r6, r7, r8 = pcall(fn)
-
-  if wasActive then
-    if countAddr and countAddr ~= 0 and savedCount and savedCount > 0 then
-      writeIntegerLocal(countAddr, savedCount)
-    end
-    if emurpm.setEmuPointer then
-      emurpm.setEmuPointer()
-      if onAPIPointerChange then
-        onAPIPointerChange(emurpm.setEmuPointer)
-      end
-    end
-  end
-
-  if not ok then error(r1) end
-  return r1, r2, r3, r4, r5, r6, r7, r8
+  return fn()
 end
 
 -- 统一按 HARD_MAX_REGIONS (128) 清理全部 EmuRPM 全局传递变量
@@ -412,6 +408,12 @@ end
 -- 模拟器插件统一注册入口
 function emurpm.registerAdapter(def)
   if type(def) ~= "table" or type(def.id) ~= "string" then return false end
+  for _, reqFn in ipairs({ "match", "start", "stop", "scanOnce" }) do
+    if type(def[reqFn]) ~= "function" then
+      print("[EmuRPM] Invalid adapter interface: " .. tostring(def.id))
+      return false
+    end
+  end
   local id = def.id:lower()
   def.id       = id
   def.name     = def.name or def.id
@@ -684,7 +686,7 @@ local function unloadSingleCustomType(typeName)
     if not ct then return end
 
     local mf = MainFormRef or getMainForm()
-    if mf and mf.VarType then
+    if mf and mf.VarType and mf.VarType.Text == typeName then
       if (not mf.VarType.Enabled) and mf.btnNewScan then
         if mf.btnNewScan.doClick then
           mf.btnNewScan.doClick()
@@ -693,11 +695,9 @@ local function unloadSingleCustomType(typeName)
         end
       end
 
-      if mf.VarType.Text == typeName then
-        mf.VarType.ItemIndex = 3
-        if mf.VarType.OnChange then
-          mf.VarType.OnChange(mf.VarType)
-        end
+      mf.VarType.ItemIndex = 3
+      if mf.VarType.OnChange then
+        mf.VarType.OnChange(mf.VarType)
       end
     end
 
@@ -856,12 +856,11 @@ function emurpm.parseEmuValue(str)
     return addr
   end
 
-  local fn = loadstring("return " .. str)
+  local safeEnv = { math = math, tonumber = tonumber }
+  local fn = load("return " .. str, "=emurpm_expr", "t", safeEnv)
   if fn then
     local ok, val = pcall(fn)
-    if ok and type(val) == "number" then
-      return val
-    end
+    if ok and type(val) == "number" then return val end
   end
 
   return nil
@@ -1277,12 +1276,16 @@ function emurpm.syncAdapterRegions(adapter, regionList, scanOpts, previewOnly)
   local slot = 0
   for _, r in ipairs(regionList or {}) do
     if emurpm.isValidPtr(r.base) and slot < hardMax then
-      slot = slot + 1
-      _G["EmuBase" .. slot]   = r.base
-      _G["EmuAddr" .. slot]   = r.addr or 0
-      _G["EmuSize" .. slot]   = r.size or 0
-      _G["EmuNote" .. slot]   = r.note or ""
-      _G["EmuEnable" .. slot] = (r.enable ~= false)
+      if r.size ~= nil and (type(r.size) ~= "number" or r.size <= 0) then
+        emurpm.log(string.format("[EmuRPM] Skipped invalid region (%s): invalid size=%s", tostring(r.note or ""), tostring(r.size)))
+      else
+        slot = slot + 1
+        _G["EmuBase" .. slot]   = r.base
+        _G["EmuAddr" .. slot]   = r.addr or 0
+        _G["EmuSize" .. slot]   = (r.size == nil) and 0 or r.size
+        _G["EmuNote" .. slot]   = r.note or ""
+        _G["EmuEnable" .. slot] = (r.enable ~= false)
+      end
     end
   end
 
@@ -1365,6 +1368,10 @@ function emurpm.buildEmuForm()
   frmEmuMemory.OnClose = function(sender)
     emurpm.isDraggingScroll = false
     emurpm.saveWindowSize()
+    if emurpm.pausedForPreview and emurpm.runMode == "adapter_active" and emurpm.activeAdapter then
+      emurpm.pausedForPreview = false
+      emurpm.startAdapter(emurpm.activeAdapter)
+    end
     return CA_HIDE
   end
 
@@ -1588,6 +1595,10 @@ function emurpm.buildEmuForm()
   btnClose.OnClick = function()
     emurpm.isDraggingScroll = false
     emurpm.saveWindowSize()
+    if emurpm.pausedForPreview and emurpm.runMode == "adapter_active" and emurpm.activeAdapter then
+      emurpm.pausedForPreview = false
+      emurpm.startAdapter(emurpm.activeAdapter)
+    end
     frmEmuMemory.hide()
   end
 
@@ -1884,28 +1895,29 @@ if windows_ReadProcessMemory then
   setAPIPointer(3, windows_VirtualQueryEx)
 end
 
-if getAddressSafe("EmuRPM", true) then
-  pcall(function() unregisterSymbol("EmuPtr32Mode") end)
-  autoAssemble([[
-    unregistersymbol(EmuRegions)
-    unregistersymbol(EmuRegionCount)
-    unregistersymbol(EmuBaseAddress)
-    unregistersymbol(EmuVirtualBaseAddress)
-    unregistersymbol(EmuSize)
-    unregistersymbol(EmuRPM)
-    unregistersymbol(EmuWPM)
-    unregistersymbol(EmuVQE)
-    dealloc(EmuHookMem)
-  ]], true)
+if getAddressSafe("EmuRPM", true) or getAddressSafe("EmuHookMem", true) then
+  if getAddressSafe("EmuHookMem", true) then
+    pcall(autoAssemble, "dealloc(EmuHookMem)", true)
+  end
+  for _, sym in ipairs({
+    "EmuHookMem", "EmuRegions", "EmuRegionCount", "EmuPtr32Mode",
+    "EmuBypassTid", "EmuWpmRestoreFailCount",
+    "EmuBaseAddress", "EmuVirtualBaseAddress", "EmuSize",
+    "EmuRPM", "EmuWPM", "EmuVQE"
+  }) do
+    pcall(unregisterSymbol, sym)
+  end
 end
 
 local extraSlotsAsm = string.rep("  dq 0,0,0,0\n", emurpm.HARD_MAX_REGIONS - 1)
 
-autoAssemble([[
+local aaOk, aaErr = autoAssemble([[
   alloc(EmuHookMem, 8192)
   label(EmuRegions)
   label(EmuRegionCount)
   label(EmuPtr32Mode)
+  label(EmuBypassTid)
+  label(EmuWpmRestoreFailCount)
   label(EmuBaseAddress)
   label(EmuVirtualBaseAddress)
   label(EmuSize)
@@ -1916,8 +1928,10 @@ autoAssemble([[
   label(rpm_next)
   label(rpm_hit)
   label(rpm_done)
+  label(rpm_chk_tail_ptr32)
   label(rpm_oob)
   label(rpm_oob_ret)
+  label(rpm_ptr32_process)
   label(rpm_ptr32_le)
   label(rpm_chk_raw)
   label(rpm_raw_lo_ok)
@@ -1927,6 +1941,8 @@ autoAssemble([[
   label(rpm_mir_lo_ok)
   label(rpm_chk_mir_next)
   label(rpm_clean_hi32)
+  label(rpm_ptr32_miss)
+  label(rpm_tail_fail)
   label(rpm_ptr32_exit)
   label(wpm_loop)
   label(wpm_next)
@@ -1934,7 +1950,11 @@ autoAssemble([[
   label(wpm_done)
   label(wpm_oob)
   label(wpm_oob_ret)
+  label(wpm_set_rw)
   label(wpm_prot_ok)
+  label(wpm_do_retry)
+  label(wpm_restore_fail)
+  label(wpm_restore_done)
   label(wpm_ret_zero)
   label(wpm_exit)
   label(vqe_loop)
@@ -1954,9 +1974,12 @@ autoAssemble([[
   label(wpm_native)
   label(vqe_native)
 
+  registersymbol(EmuHookMem)
   registersymbol(EmuRegions)
   registersymbol(EmuRegionCount)
   registersymbol(EmuPtr32Mode)
+  registersymbol(EmuBypassTid)
+  registersymbol(EmuWpmRestoreFailCount)
   registersymbol(EmuBaseAddress)
   registersymbol(EmuVirtualBaseAddress)
   registersymbol(EmuSize)
@@ -1979,11 +2002,20 @@ autoAssemble([[
   // EmuPtr32Mode: 0=关闭, 1=32位ARM小端, 2=32位MIPS小端+镜像剥离(&3FFFFFFF), 3=32位大端(bswap)
   EmuPtr32Mode:
   dd 0
+  // EmuBypassTid: 非零时仅该线程走 Windows 原生 API（零全局摘钩竞态）
+  EmuBypassTid:
+  dd 0
+  // EmuWpmRestoreFailCount: 64位只读页写穿后 VirtualProtectEx 保护恢复失败的原子诊断计数
+  EmuWpmRestoreFailCount:
+  dd 0
 
   // ==================== ReadProcessMemory Hook ====================
   EmuRPM:
   [64-bit]
   cmp rcx,-1
+  je rpm_native
+  mov eax,gs:[48]
+  cmp eax,[EmuBypassTid]
   je rpm_native
   push rsi
   push rdi
@@ -1998,12 +2030,12 @@ autoAssemble([[
   cmp rdx,[rsi+18]
   jae rpm_next
 
-  // 完整区间边界检查：确保 [rdx, rdx + r9) 不溢出且不越过当前映射区域末尾
+  // 完整区间边界检查：确保 [rdx, rdx + r9) 不溢出且不越过当前区域末尾 [rsi+18]
   mov rax,rdx
   add rax,r9
-  jc rpm_oob
+  jc rpm_chk_tail_ptr32
   cmp rax,[rsi+18]
-  ja rpm_oob
+  ja rpm_chk_tail_ptr32
 
   sub rdx,[rsi+00]
   add rdx,[rsi+08]
@@ -2019,6 +2051,32 @@ autoAssemble([[
   pop rsi
   rpm_native:
   jmp kernel32.ReadProcessMemory
+
+  // 区域尾 4 字节 32 位指针特例（例如 GBA IWRAM 末尾 0x03007FFC 的 IRQ 向量指针）：
+  // 仅当 r9==8 且 EmuPtr32Mode!=0 且剩余 >=4 字节时，改读 4 字节验证是否为合法指针（非指针仍严格拒绝）
+  rpm_chk_tail_ptr32:
+  cmp r9,8
+  jne rpm_oob
+  cmp dword ptr [EmuPtr32Mode],0
+  je rpm_oob
+  mov rax,[rsi+18]
+  sub rax,rdx
+  cmp rax,4
+  jb rpm_oob
+
+  sub rdx,[rsi+00]
+  add rdx,[rsi+08]
+  push rbx
+  sub rsp,30
+  mov rbx,r8
+  mov r9,4
+  mov rax,[rsp+70]
+  mov [rsp+20],rax
+  call kernel32.ReadProcessMemory
+  test eax,eax
+  jz rpm_ptr32_exit
+  mov r10d,1
+  jmp rpm_ptr32_process
 
   rpm_oob:
   mov rax,[rsp+38]
@@ -2045,10 +2103,14 @@ autoAssemble([[
   call kernel32.ReadProcessMemory
   test eax,eax
   jz rpm_ptr32_exit
+  xor r10d,r10d
 
+  rpm_ptr32_process:
+  // 以下路径严格保持 rax (ReadProcessMemory BOOL 返回值) 与 r10d (0=常规8B读, 1=尾部4B特例) 不被破坏
   mov ecx,[rbx]
+  // [IEEE-754 整数 Double 护栏] 绝对值 <= 2^21 的精确整数 Double (如 1.0/2.0/100.0) 低 32 位全为 0，直接放行
   test ecx,ecx
-  jz rpm_ptr32_exit
+  jz rpm_ptr32_miss
 
   cmp dword ptr [EmuPtr32Mode],3
   jne rpm_ptr32_le
@@ -2058,7 +2120,7 @@ autoAssemble([[
   lea rsi,[EmuRegions]
   mov edi,[EmuRegionCount]
   test edi,edi
-  jz rpm_ptr32_exit
+  jz rpm_ptr32_miss
 
   rpm_chk_raw:
   mov r8,[rsi+00]
@@ -2078,14 +2140,15 @@ autoAssemble([[
   jnz rpm_chk_raw
 
   cmp dword ptr [EmuPtr32Mode],2
-  jne rpm_ptr32_exit
+  jne rpm_ptr32_miss
 
   mov edx,ecx
   and edx,3FFFFFFF
+  // [IEEE-754 特定 Float 护栏] 拦截 2.0f(0x40000000)/-0.0f(0x80000000)/-2.0f(0xC0000000) 剥离高两位后归零误判
   test edx,edx
-  jz rpm_ptr32_exit
+  jz rpm_ptr32_miss
   cmp edx,ecx
-  je rpm_ptr32_exit
+  je rpm_ptr32_miss
   lea rsi,[EmuRegions]
   mov edi,[EmuRegionCount]
 
@@ -2107,7 +2170,7 @@ autoAssemble([[
   add rsi,20
   dec edi
   jnz rpm_chk_mir
-  jmp rpm_ptr32_exit
+  jmp rpm_ptr32_miss
 
   rpm_raw_hit:
   cmp dword ptr [EmuPtr32Mode],3
@@ -2116,6 +2179,23 @@ autoAssemble([[
 
   rpm_clean_hi32:
   mov dword ptr [rbx+04],0
+  test r10d,r10d
+  jz rpm_ptr32_exit
+  mov rcx,[rsp+70]
+  test rcx,rcx
+  jz rpm_ptr32_exit
+  mov qword ptr [rcx],8
+  jmp rpm_ptr32_exit
+
+  rpm_ptr32_miss:
+  test r10d,r10d
+  jz rpm_ptr32_exit
+  mov rcx,[rsp+70]
+  test rcx,rcx
+  jz rpm_tail_fail
+  mov qword ptr [rcx],0
+  rpm_tail_fail:
+  xor eax,eax
 
   rpm_ptr32_exit:
   add rsp,30
@@ -2127,6 +2207,9 @@ autoAssemble([[
 
   [32-bit]
   cmp dword ptr [esp+04],-1
+  je rpm_native
+  mov eax,fs:[24]
+  cmp eax,[EmuBypassTid]
   je rpm_native
   push esi
   push edi
@@ -2184,6 +2267,9 @@ autoAssemble([[
   [64-bit]
   cmp rcx,-1
   je wpm_native
+  mov eax,gs:[48]
+  cmp eax,[EmuBypassTid]
+  je wpm_native
   push rsi
   push rdi
   lea rsi,[EmuRegions]
@@ -2230,6 +2316,8 @@ autoAssemble([[
   xor eax,eax
   ret
 
+  // 64 位只读页安全写穿路径：按原保护最小提权 (0x02->0x04, 0x20->0x40)，还原前复查当前保护防覆盖模拟器状态
+  // 栈槽：[rsp+28]=oldProt | [rsp+2C]=dummyProt | [rsp+30..5F]=MBI | [rsp+60]=retryRet | [rsp+68]=tempProt | [rsp+D0]=arg5
   wpm_hit:
   push rbx
   push r12
@@ -2267,9 +2355,14 @@ autoAssemble([[
   jnz wpm_ret_zero
   and ecx,FF
   cmp ecx,02
-  je wpm_prot_ok
+  je wpm_set_rw
   cmp ecx,20
   jne wpm_ret_zero
+  mov dword ptr [rsp+68],40
+  jmp wpm_prot_ok
+
+  wpm_set_rw:
+  mov dword ptr [rsp+68],04
 
   wpm_prot_ok:
   mov rax,[rsp+30]
@@ -2284,6 +2377,20 @@ autoAssemble([[
   mov rcx,r12
   mov rdx,r13
   mov r8,r15
+  mov r9d,[rsp+68]
+  lea rax,[rsp+28]
+  mov [rsp+20],rax
+  call kernel32.VirtualProtectEx
+  test eax,eax
+  jnz wpm_do_retry
+
+  // 仅当 0x04 罕见失败时尝试回退至 0x40 (RWX)
+  cmp dword ptr [rsp+68],40
+  je wpm_ret_zero
+  mov dword ptr [rsp+68],40
+  mov rcx,r12
+  mov rdx,r13
+  mov r8,r15
   mov r9d,40
   lea rax,[rsp+28]
   mov [rsp+20],rax
@@ -2291,6 +2398,7 @@ autoAssemble([[
   test eax,eax
   jz wpm_ret_zero
 
+  wpm_do_retry:
   mov rcx,r12
   mov rdx,r13
   mov r8,r14
@@ -2299,6 +2407,21 @@ autoAssemble([[
   call kernel32.WriteProcessMemory
   mov [rsp+60],rax
 
+  // 还原前复查保护属性：若该页仍为我们刚设置的临时保护才还原，防止覆盖模拟器并发改写的新状态
+  mov rcx,r12
+  mov rdx,r13
+  lea r8,[rsp+30]
+  mov r9,#48
+  call kernel32.VirtualQueryEx
+  test rax,rax
+  jz wpm_restore_fail
+  cmp dword ptr [rsp+50],1000
+  jne wpm_restore_done
+  mov ecx,[rsp+54]
+  and ecx,FF
+  cmp ecx,[rsp+68]
+  jne wpm_restore_done
+
   mov rcx,r12
   mov rdx,r13
   mov r8,r15
@@ -2306,7 +2429,13 @@ autoAssemble([[
   lea rax,[rsp+2C]
   mov [rsp+20],rax
   call kernel32.VirtualProtectEx
+  test eax,eax
+  jnz wpm_restore_done
 
+  wpm_restore_fail:
+  lock inc dword ptr [EmuWpmRestoreFailCount]
+
+  wpm_restore_done:
   mov rax,[rsp+60]
   jmp wpm_exit
 
@@ -2328,6 +2457,9 @@ autoAssemble([[
   // 注：32 位 CE 分支仅执行完整区间边界检查与地址转换；只读页穿透提权仅在 64 位 CE 分支启用
   [32-bit]
   cmp dword ptr [esp+04],-1
+  je wpm_native
+  mov eax,fs:[24]
+  cmp eax,[EmuBypassTid]
   je wpm_native
   push esi
   push edi
@@ -2385,13 +2517,15 @@ autoAssemble([[
   [64-bit]
   cmp rcx,-1
   je vqe_native
+  mov eax,gs:[48]
+  cmp eax,[EmuBypassTid]
+  je vqe_native
+  cmp dword ptr [EmuRegionCount],0
+  je vqe_native
   cmp r9,#48
   jb invalidlength
 
   mov eax,[EmuRegionCount]
-  test eax,eax
-  jz invalidlength
-
   push rsi
   push rdi
   push rbx
@@ -2422,8 +2556,8 @@ autoAssemble([[
   mov rax,rbx
   vqe_free_aligned:
   mov [r8+00],rax
-  mov [r8+08],0
-  mov [r8+10],1
+  mov qword ptr [r8+08],0
+  mov qword ptr [r8+10],1
   mov rcx,[rsi+00]
   sub rcx,rax
   mov [r8+18],rcx
@@ -2455,7 +2589,7 @@ autoAssemble([[
   mov [r8+00],rax
   mov rcx,[rsi+00]
   mov [r8+08],rcx
-  mov [r8+10],40
+  mov qword ptr [r8+10],40
   mov rcx,[rsi+18]
   sub rcx,rax
   mov [r8+18],rcx
@@ -2557,15 +2691,17 @@ autoAssemble([[
   [32-bit]
   cmp dword ptr [esp+04],-1
   je vqe_native
+  mov eax,fs:[24]
+  cmp eax,[EmuBypassTid]
+  je vqe_native
+  cmp dword ptr [EmuRegionCount],0
+  je vqe_native
   push ebp
   mov ebp,esp
   cmp dword ptr [ebp+14],#28
   jb invalidlength
 
   mov eax,[EmuRegionCount]
-  test eax,eax
-  jz invalidlength
-
   push esi
   push edi
   push ebx
@@ -2732,6 +2868,10 @@ autoAssemble([[
   [/32-bit]
 ]], true)
 
+if not aaOk then
+  error("[EmuRPM] Hook assembly failed: " .. tostring(aaErr))
+end
+
 -- ==================== 7. 核心映射应用、标签解析（第 4 列纯净备注）与三态状态栏 ====================
 function emurpm.setEmuPointer()
   setAPIPointer(1, getAddress("EmuRPM", true))
@@ -2838,14 +2978,6 @@ end
 function emurpm.refreshResolvedLabels()
   if not frmEmuMemory then return {}, {} end
 
-  local wasActive = emurpm.isActive
-  if wasActive then
-    if onAPIPointerChange then onAPIPointerChange(nil) end
-    setAPIPointer(1, windows_ReadProcessMemory)
-    setAPIPointer(2, windows_WriteProcessMemory)
-    setAPIPointer(3, windows_VirtualQueryEx)
-  end
-
   emurpm.ensureGroupRows(emurpm.MAX_REGIONS)
   emurpm.syncAllCheckboxStates()
 
@@ -2857,43 +2989,38 @@ function emurpm.refreshResolvedLabels()
   end)
 
   local rawList = {}
-  for i = 1, emurpm.MAX_REGIONS do
-    local grp = frmEmuMemory.groups[i]
-    local isEnabled = grp.cbEnable.Enabled and grp.cbEnable.Checked
+  emurpm.withNativeMemory(function()
+    for i = 1, emurpm.MAX_REGIONS do
+      local grp = frmEmuMemory.groups[i]
+      local isEnabled = grp.cbEnable.Enabled and grp.cbEnable.Checked
 
-    local hostBase = emurpm.parseEmuValue(grp.edtAddress.Text)
-    local virtBase = emurpm.parseEmuValue(grp.edtVirtual0.Text)
-    local memSize  = emurpm.parseEmuValue(grp.edtMemsize.Text)
-    local noteText = emurpm.parseEmuNote(grp.edtNote.Text)
+      local hostBase = emurpm.parseEmuValue(grp.edtAddress.Text)
+      local virtBase = emurpm.parseEmuValue(grp.edtVirtual0.Text)
+      local memSize  = emurpm.parseEmuValue(grp.edtMemsize.Text)
+      local noteText = emurpm.parseEmuNote(grp.edtNote.Text)
 
-    local hasBase = (hostBase ~= nil and hostBase > 0)
-    local hasVirt = (virtBase ~= nil and virtBase >= 0)
-    local hasSize = (memSize ~= nil and memSize > 0)
-    local hasNote = (noteText ~= nil and noteText ~= "")
+      local hasBase = (hostBase ~= nil and hostBase > 0)
+      local hasVirt = (virtBase ~= nil and virtBase >= 0)
+      local hasSize = (memSize ~= nil and memSize > 0)
+      local hasNote = (noteText ~= nil and noteText ~= "")
 
-    rawList[i] = {
-      index       = i,
-      enabled     = isEnabled,
-      hasBase     = hasBase,
-      hasVirt     = hasVirt,
-      hasSize     = hasSize,
-      hasNote     = hasNote,
-      isUnlimited = (hasBase and (not hasSize)),
-      hostBase    = hostBase,
-      virtBase    = virtBase,
-      memSize     = memSize,
-      noteText    = noteText,
-      accepted    = false,
-      skipReason  = nil
-    }
-  end
-
-  if wasActive then
-    emurpm.setEmuPointer()
-    if onAPIPointerChange then
-      onAPIPointerChange(emurpm.setEmuPointer)
+      rawList[i] = {
+        index       = i,
+        enabled     = isEnabled,
+        hasBase     = hasBase,
+        hasVirt     = hasVirt,
+        hasSize     = hasSize,
+        hasNote     = hasNote,
+        isUnlimited = (hasBase and (not hasSize)),
+        hostBase    = hostBase,
+        virtBase    = virtBase,
+        memSize     = memSize,
+        noteText    = noteText,
+        accepted    = false,
+        skipReason  = nil
+      }
     end
-  end
+  end)
 
   local defaultOriginOwner = nil
   local candidateRegions = {}
@@ -3032,6 +3159,7 @@ function emurpm.pauseActiveAdapterTimer()
 end
 
 function emurpm.stopActiveAdapter()
+  emurpm.pausedForPreview = false
   if emurpm.activeAdapter then
     if emurpm.activeAdapter.stop then
       pcall(emurpm.activeAdapter.stop)
@@ -3041,6 +3169,7 @@ function emurpm.stopActiveAdapter()
 end
 
 function emurpm.restoreNativeMode(keepAdapter)
+  emurpm.pausedForPreview = false
   if not keepAdapter then
     emurpm.stopActiveAdapter()
     emurpm.runMode = "idle"
@@ -3060,6 +3189,10 @@ function emurpm.restoreNativeMode(keepAdapter)
   local ptr32Addr = getAddressSafe("EmuPtr32Mode", true)
   if ptr32Addr then writeIntegerLocal(ptr32Addr, 0) end
 
+  local bypassAddr = getAddressSafe("EmuBypassTid", true)
+  if bypassAddr and bypassAddr ~= 0 then writeIntegerLocal(bypassAddr, 0) end
+  emurpm.bypassDepth = 0
+
   emurpm.isActive = false
   emurpm.activeCount = 0
 
@@ -3074,6 +3207,11 @@ function emurpm.restoreNativeMode(keepAdapter)
   emurpm.updateStatusUI()
   emurpm.refreshCEViews()
   if not keepAdapter then
+    local failAddr = getAddressSafe("EmuWpmRestoreFailCount", true)
+    local failCnt = (failAddr and failAddr ~= 0) and (readIntegerLocal(failAddr) or 0) or 0
+    if failCnt > 0 then
+      emurpm.log("[EmuRPM] Warning: EmuWpmRestoreFailCount = " .. failCnt)
+    end
     emurpm.log(emurpm.T("log_restored"))
   end
 end
@@ -3105,6 +3243,7 @@ function emurpm.emuSetAddress(sender, opts)
   emurpm.consumeForcedPtrModeGlobal()
 
   emurpm.isActive = false
+  emurpm.pausedForPreview = false
   local rawList, validRegions = emurpm.refreshResolvedLabels()
 
   for i = 1, emurpm.MAX_REGIONS do
@@ -3129,15 +3268,12 @@ function emurpm.emuSetAddress(sender, opts)
     else
       local is32BitGuest = true
       local maxEndAddr   = 0
-      for i = 1, emurpm.MAX_REGIONS do
-        local item = rawList[i]
-        if item and item.hasBase then
-          local endAddr = (item.virtBase or 0) + (item.memSize or 0)
-          if endAddr > maxEndAddr then maxEndAddr = endAddr end
-          if item.isUnlimited or endAddr > 0x100000000 then
-            is32BitGuest = false
-            break
-          end
+      for _, reg in ipairs(validRegions) do
+        local endAddr = reg.virtEnd
+        if endAddr > maxEndAddr then maxEndAddr = endAddr end
+        if reg.isUnlimited or endAddr > 0x100000000 then
+          is32BitGuest = false
+          break
         end
       end
       if maxEndAddr <= 0x01000000 then is32BitGuest = false end
@@ -3406,6 +3542,9 @@ function emurpm.runAutoAddressPreview()
     return
   end
 
+  if emurpm.runMode == "adapter_active" and emurpm.activeAdapter == emurpm.matchedAdapter then
+    emurpm.pausedForPreview = true
+  end
   emurpm.pauseActiveAdapterTimer()
   local ad = emurpm.matchedAdapter
   local ok, slotCount = pcall(ad.scanOnce, true)
@@ -3425,6 +3564,7 @@ function emurpm.runAutoAddressPreview()
 end
 
 function emurpm.handleFormApplyClick(sender)
+  emurpm.pausedForPreview = false
   emurpm.saveGlobalPrefs()
   if getOpenedProcessID() == 0 then
     emurpm.log(emurpm.T("log_need_process"))
@@ -3522,6 +3662,7 @@ function emurpm.detectMatchedAdapter()
 end
 
 function emurpm.emergencyUnhook()
+  emurpm.pausedForPreview = false
   emurpm.pauseActiveAdapterTimer()
   if onAPIPointerChange then pcall(onAPIPointerChange, nil) end
   if windows_ReadProcessMemory then
@@ -3533,6 +3674,9 @@ function emurpm.emergencyUnhook()
   if countAddr and countAddr ~= 0 then writeIntegerLocal(countAddr, 0) end
   local ptr32Addr = getAddressSafe("EmuPtr32Mode", true)
   if ptr32Addr and ptr32Addr ~= 0 then writeIntegerLocal(ptr32Addr, 0) end
+  local bypassAddr = getAddressSafe("EmuBypassTid", true)
+  if bypassAddr and bypassAddr ~= 0 then writeIntegerLocal(bypassAddr, 0) end
+  emurpm.bypassDepth = 0
   if emurpm.isActive then emurpm.pendingNativeCleanup = true end
   emurpm.isActive    = false
   emurpm.activeCount = 0
@@ -3551,6 +3695,7 @@ function emurpm.scheduleProcessChange(pid)
 end
 
 function emurpm.onProcessChanged()
+  emurpm.pausedForPreview = false
   local needCleanup = emurpm.isActive or emurpm.pendingNativeCleanup
                    or (emurpm.fastScanGuardTimer and emurpm.fastScanGuardTimer.Enabled)
   emurpm.emergencyUnhook()

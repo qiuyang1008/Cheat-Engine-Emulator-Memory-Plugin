@@ -12,7 +12,7 @@ local CUSTOM_HEAP_MERGE_GAP = ""
 local adapter = {
   id       = "eden",
   name     = "Eden",
-  version  = "2.0.0",
+  version  = "2.0.1",
   priority = 50
 }
 
@@ -802,11 +802,11 @@ end
 
 function adapter.match(procKey, is64, modSet)
   if not is64 then return false end
-  return procKey:find("eden", 1, true) ~= nil
-      or procKey:find("yuzu", 1, true) ~= nil
-      or procKey:find("citron", 1, true) ~= nil
-      or procKey:find("sudachi", 1, true) ~= nil
-      or procKey:find("suyu", 1, true) ~= nil
+  return procKey:match("^eden[%._%-]") ~= nil or procKey == "eden"
+      or procKey:match("^yuzu[%._%-]") ~= nil or procKey == "yuzu"
+      or procKey:match("^citron[%._%-]") ~= nil or procKey == "citron"
+      or procKey:match("^sudachi[%._%-]") ~= nil or procKey == "sudachi"
+      or procKey:match("^suyu[%._%-]") ~= nil or procKey == "suyu"
 end
 
 function adapter.scanOnce(previewOnly)
@@ -909,7 +909,7 @@ function adapter.start()
       adapter.pause()
       return
     end
-    adapter.scanOnce(false)
+    pcall(adapter.scanOnce, false)
   end
 end
 

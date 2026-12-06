@@ -4,7 +4,7 @@ if not emurpm then return nil end
 local adapter = {
   id       = "mesen",
   name     = "Mesen",
-  version  = "2.0.0",
+  version  = "2.0.1",
   priority = 50
 }
 
@@ -51,6 +51,8 @@ local state = {
   isScanning     = false,
   lastPid        = 0,
   globalAddr     = nil,
+  coreFailCount  = 0,
+  coreFailLogged = false,
   tableOffset    = 0x2D0,
   consoleName    = "None",
   lastRam        = 0,
@@ -719,8 +721,10 @@ function adapter.scanOnce(previewOnly)
   if curPid == 0 or (not targetIs64Bit()) then
     if not previewOnly then
       handleGameClosed()
-      state.lastPid    = 0
-      state.globalAddr = nil
+      state.lastPid        = 0
+      state.globalAddr     = nil
+      state.coreFailCount  = 0
+      state.coreFailLogged = false
       pcall(unregisterSymbol, "pMesenEmu")
     end
     return 0
@@ -730,26 +734,41 @@ function adapter.scanOnce(previewOnly)
     if (not previewOnly) and state.lastPid ~= 0 then
       handleGameClosed()
       resetGameCache()
-      state.globalAddr = nil
+      state.globalAddr     = nil
+      state.coreFailCount  = 0
+      state.coreFailLogged = false
       pcall(unregisterSymbol, "pMesenEmu")
-      state.lastPid    = 0
+      state.lastPid        = 0
       return 0
     end
     resetGameCache()
-    state.lastPid    = curPid
-    state.globalAddr = nil
+    state.lastPid        = curPid
+    state.globalAddr     = nil
+    state.coreFailCount  = 0
+    state.coreFailLogged = false
     pcall(unregisterSymbol, "pMesenEmu")
   end
 
   if not state.globalAddr then
+    if (not previewOnly) and state.coreFailCount >= 5 and (state.coreFailCount % 5) ~= 0 then
+      state.coreFailCount = state.coreFailCount + 1
+      return 0
+    end
     state.isScanning = true
     local okRe, newGlobal, newOff = pcall(withNativeMemory, analyzeMesenCore)
     state.isScanning = false
     if okRe and newGlobal then
-      state.globalAddr  = newGlobal
-      state.tableOffset = newOff or 0x2D0
+      state.globalAddr     = newGlobal
+      state.tableOffset    = newOff or 0x2D0
+      state.coreFailCount  = 0
+      state.coreFailLogged = false
       regHostSym("pMesenEmu", state.globalAddr)
     else
+      state.coreFailCount = state.coreFailCount + 1
+      if not state.coreFailLogged then
+        state.coreFailLogged = true
+        log("[Mesen] Failed to locate MesenCore.GetMemoryValue / Emulator*; backing off retries...")
+      end
       return 0
     end
   end
@@ -805,6 +824,8 @@ function adapter.start()
   end
 
   resetGameCache()
+  state.coreFailCount  = 0
+  state.coreFailLogged = false
   if getOpenedProcessID() ~= state.lastPid then
     state.globalAddr = nil
     state.lastPid    = getOpenedProcessID()
@@ -826,7 +847,7 @@ function adapter.start()
       adapter.pause()
       return
     end
-    adapter.scanOnce(false)
+    pcall(adapter.scanOnce, false)
   end
 end
 
@@ -844,9 +865,11 @@ function adapter.stop()
     end)
     state.timer = nil
   end
-  state.isScanning = false
-  state.lastPid    = 0
-  state.globalAddr = nil
+  state.isScanning     = false
+  state.lastPid        = 0
+  state.globalAddr     = nil
+  state.coreFailCount  = 0
+  state.coreFailLogged = false
   resetGameCache()
   clearConsoleSyms()
   pcall(unregisterSymbol, "pMesenEmu")
