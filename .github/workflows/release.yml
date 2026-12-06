@@ -1,0 +1,50 @@
+name: Auto Build & Publish Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Verify manifest & package Release ZIP
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG="${GITHUB_REF_NAME}"
+          ZIP_NAME="CheatEngine-Emulator-Memory-Plugin-${TAG}.zip"
+
+          echo "Checking manifest.txt entries..."
+          while IFS='|' read -r rel_path ver cat; do
+            rel_path="$(echo "${rel_path:-}" | tr -d '\r' | xargs)"
+            [[ -z "$rel_path" || "$rel_path" == \#* ]] && continue
+            if [[ ! -f "autorun/$rel_path" ]]; then
+              echo "::error::Missing file listed in manifest.txt: autorun/$rel_path"
+              exit 1
+            fi
+          done < manifest.txt
+
+          if [[ ! -f "autorun/emurpm.lua" || ! -f "autorun/emurpm/updater.lua" ]]; then
+            echo "::error::Core files autorun/emurpm.lua or autorun/emurpm/updater.lua missing!"
+            exit 1
+          fi
+
+          # 打包发布 ZIP（解压直接为 emurpm.lua + emurpm/，与 README 安装说明严格一致）
+          (cd autorun && zip -r "../${ZIP_NAME}" emurpm.lua emurpm -x "*.bak" "*.tmp" "**/.DS_Store")
+          ls -lh "${ZIP_NAME}"
+          echo "ZIP_NAME=${ZIP_NAME}" >> "$GITHUB_ENV"
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: "${{ github.ref_name }}"
+          generate_release_notes: true
+          files: "${{ env.ZIP_NAME }}"
