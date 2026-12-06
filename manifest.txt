@@ -1,0 +1,15 @@
+# CheatEngine-Emulator-Memory-Plugin Official Update Manifest
+# Format: relative_path_under_autorun|version|category
+# Categories: core | lang | adapter
+
+emurpm.lua|2.0.0|core
+emurpm/updater.lua|1.0.0|core
+emurpm/lang/en.lua|1.0.0|lang
+emurpm/lang/zh_cn.lua|1.0.0|lang
+emurpm/adapters/azahar.lua|2.0.0|adapter
+emurpm/adapters/eden.lua|2.0.0|adapter
+emurpm/adapters/melonds.lua|2.0.0|adapter
+emurpm/adapters/mesen.lua|2.0.0|adapter
+emurpm/adapters/ppsspp.lua|2.0.0|adapter
+emurpm/adapters/ryubing.lua|2.0.0|adapter
+emurpm/adapters/snes9x.lua|2.0.0|adapter
