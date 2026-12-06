@@ -2,38 +2,130 @@
 
 [English](./README.md) | **简体中文**
 
-一套面向 **Cheat Engine** 的 `autorun` 插件，用于识别受支持的模拟器，并将模拟器内存映射到 Cheat Engine 中对应的**游戏机原生地址范围**。
+**动态模拟器内存识别 · 游戏机原生地址映射 · 自定义客户机/宿主机内存映射**
 
-应用映射后，用户可以通过游戏机原生地址访问已映射的模拟器内存区域，便于进行数值扫描、多级指针追踪，以及复用 Atmosphère、CWCheat、ARDS、PAR 等格式中的兼容金手指地址。实际可用区域和兼容性取决于模拟器、当前映射配置及金手指格式。
+EmuRPM 是一套面向 **Cheat Engine** 的 `autorun` 插件，用于自动识别受支持的模拟器进程、解析游戏内存区域，并按对应游戏机的原生虚拟地址布局映射到 CE。
+
+模拟器升级时，内存池可能重新分配，内存区域可能拆分或合并，内部结构也可能变化。EmuRPM 的适配器因此会结合模拟器自身的运行时结构、内存区域拓扑、API 查询及结构特征来定位内存，而不是只依赖用户手工维护的某一个宿主机基址或每款游戏独立的指针链。
+
+映射完成后，用户可以直接在 CE 中扫描数值、浏览映射内存、追踪指针、使用兼容的游戏机原生地址，也可以自行定义客户机地址与宿主机地址之间的映射关系。
+
+## ❤️ 项目初衷
+
+任天堂游戏陪伴了我的童年，也留下了许多至今难忘的快乐。模拟器让这些经典作品跨越时间与硬件的限制，在今天依然能够被重新体验，也让一代代玩家有机会重温那些珍贵的回忆。EmuRPM 希望为复古游戏社区贡献一份力量，让经典游戏的内存探索与研究更加便捷。期待更多玩家和开发者加入，一起完善工具、分享经验，让复古游戏的乐趣持续传承。
 
 ## ✨ 核心亮点
 
-- **安装简单，自动识别**：将插件文件放入 `Cheat Engine/autorun/`，CE 启动时即可加载。附加受支持的模拟器进程后，插件会自动检测对应模拟器；用户可手动应用映射，也可开启附加进程时自动应用。对于已支持的适配器，无需为每款游戏单独维护寻址 CT。
-- **游戏机原生地址映射**：将受支持的模拟器内存区域映射到对应的游戏机原生地址范围，便于使用熟悉的地址进行扫描、指针追踪，或配合兼容的主机金手指地址使用。
-- **32 位客户机指针支持（`EmuPtr32Mode`）**：帮助 64 位 CE 追踪受支持的 ARM、MIPS 及大端架构下的 32 位客户机指针链。指针处理采用启发式规则，并针对部分常见数值模式设置了保护条件；它并非能够识别所有数据类型的通用机制，也不能保证覆盖所有数据模式。
-- **内存访问边界保护（`EmuRPM` / `EmuWPM`）**：读写请求会检查是否超出映射区域边界。64 位 CE 还可在受支持的场景下，临时调整部分只读页面的写入权限。外部写入可能绕过模拟器基于 GPU 页故障的脏页追踪，因此 CPU 侧数值可能已经更新，但 GPU 缓存的贴图或其他画面内容不一定会立即刷新。
-- **灵活的映射配置界面**：支持 12–128 个映射槽位、自绘滚动条及经过最高 200% 显示缩放测试的高分屏布局。手动配置可按进程名保存，并可在自动映射与手动调整之间切换。
-- **适配器与语言包可扩展**：将新的模拟器适配器或语言文件放入 `autorun/emurpm/adapters/` 或 `autorun/emurpm/lang/`，插件即可自动发现，无需修改核心脚本。
-- **内置更新器**：启动时在后台进行非阻塞更新检查，并支持一键增量更新现有文件，以及获取新增的模拟器适配器和语言包；下载源使用 GitHub 与 jsDelivr 作为备用选择。
+### 面向模拟器内存布局变化的自动识别
+
+- **自动识别模拟器**：附加受支持的模拟器进程后，插件自动识别进程并选择对应适配器。
+- **基于运行时结构的自动寻址**：适配器结合模拟器模块元数据、页表、内存映射、导出 API、可执行文件头及内存区域拓扑等信息，动态解析当前宿主机地址，而不是单纯依赖某一个固定基址。
+- **周期性重新校验**：适配器在运行期间持续检查模拟器状态，识别游戏加载、关闭及映射变化；当游戏内存特征发生变化时，重新整理内存区域信息。
+- **按游戏内存结构拆分映射**：根据具体模拟器的内存模型，分别识别主内存、堆、别名区、线性内存、模块、存档区及扩展内存，而不是将整个模拟器进程视为一整块 RAM。
+- **减少逐游戏维护**：对于已支持的适配器，无需为每款游戏单独维护 CE AOB 寻址脚本或宿主机地址多级指针链。
+
+> **兼容性说明：** 这种设计能够适应宿主机地址迁移，并在相关运行时结构保持可识别时兼容部分模拟器版本变化；但不代表未来所有模拟器版本都能保证无需更新插件。若上游版本大幅改变内部数据结构，仍可能需要维护对应适配器。
+
+### 原生地址映射与 Cheat Engine 深度集成
+
+- **游戏机原生客户机地址**：将模拟器进程中的 Host 内存区域映射到对应主机平台的 Guest 虚拟地址，使 CE 中的地址与熟悉的游戏机内存布局相对应。
+- **透明接管内存 API**：通过映射层处理 CE 的 `ReadProcessMemory`、`WriteProcessMemory` 和 `VirtualQueryEx` 操作，使 CE 原有的内存读取、写入、扫描及内存视图工作流能够使用映射后的 Guest 地址。
+- **缩小搜索范围，提高寻址效率**：无需在模拟器进程庞大的宿主机虚拟地址空间中盲目搜索，而是可以将扫描集中在已经识别并映射的游戏内存区域，并使用游戏机原生地址进行搜索。这样通常能够显著收敛搜索地址范围、减少无关候选结果，让目标数值或指针更容易被定位。实际效果取决于具体游戏、启用的映射区域和扫描条件。
+- **与金手指形成互补**：金手指适合直接使用已经掌握的地址或代码；EmuRPM 则让用户能够通过 CE 搜索、验证和追踪地址。对于地址布局兼容的格式，同一个游戏机原生地址可以在 CE 与对应金手指工作流中直接对应和参考，无需反复换算模拟器宿主机地址。这里指地址层面的互通，并非自动转换所有金手指指令或代码格式。
+- **多段非连续区域映射**：在同一配置中映射多组独立的 Guest/Host 地址区间，包括主 RAM、堆、别名区、线性内存、共享/工作 RAM、内核 RAM、Scratchpad 及受支持的扩展区域。
+- **地址符号体系**：适配器会注册对应主机平台的专用符号，并在适用时提供带 `Host` 后缀的宿主机地址符号；能识别的情况下，也会提供 `GameRAM`、`GameROM`、`GameSRAM`、`GameVRAM` 等通用别名。
+- **兼容常见主机金手指地址体系**：支持 Atmosphère Switch 金手指的 `[040]`、`[041]`、`[042]` 地址布局，以及 PSP CWCheat、NDS ARDS 风格地址和 SNES PAR 风格地址范围。这里指地址布局映射兼容，并不意味着不同格式的指令、条件和命令会自动转换为 CE 表格语法。
+
+### 高自由度自定义映射——不局限于内置适配器
+
+- **最多 128 个映射区域**：默认提供 12 行配置，并可扩展至 128 行，满足复杂内存布局的分段映射需求。
+- **每个区域独立配置**：可分别设置启用状态、Host Base Address、Guest Virtual Start、Region Size 和备注。
+- **灵活的地址输入方式**：地址栏支持十六进制数值、CE 可解析的符号/地址表达式、插件全局变量及受限算术表达式。映射不必局限于固定数值，也可结合模块符号和现有 Lua 脚本动态计算。
+- **区域大小可选**：可以指定精确区域大小，也可以留空使用插件的无限范围处理规则；仍受地址空间上限和区域重叠检查约束。
+- **映射校验与结果预览**：配置窗口显示地址解析结果；无效地址或 Guest 地址范围冲突的区域会被跳过，并给出诊断原因。解析结果标签支持点击复制。
+- **按进程保存手动方案**：自定义映射可按进程名保存，并在之后重新附加时加载。启用自动应用后，可在匹配进程打开时自动启用已保存的手动配置。
+- **自动/手动自由切换**：通过 `Auto Address` 预览适配器识别到的区域；不修改配置直接 `Apply` 可恢复适配器自动模式，修改某些区域后再应用则进入手动覆盖模式。再次执行 `Auto Address` 可返回自动识别。
+- **恢复 CE 原生内存模式**：通过 `Restore Native Memory Mode` 取消当前映射，让 Cheat Engine 的内存 API 恢复正常进程内存访问行为。
+- **未支持模拟器也能使用**：选择 `Apply Emu Mapping [Manual Setup]`，即可为没有内置适配器的进程手动建立内存映射。
+
+### 内存访问与扫描能力
+
+- **完整区间边界检查**：`EmuRPM` 和 `EmuWPM` 会检查完整读写范围，包括地址溢出和区域末尾条件，再执行地址转换，避免单次读写请求越过当前映射区域。
+- **只读页面写入支持**：在 64 位 Cheat Engine 下，部分受支持的只读页面可在写入时临时调整权限，并尝试恢复原有保护属性；恢复失败会留下诊断计数。
+- **线程级原生内存旁路**：适配器读取或检查模拟器宿主机内存时，可让当前调用线程临时绕过 EmuRPM 映射。支持嵌套调用，常规扫描期间不需要全局摘除内存钩子。
+- **旧式 32 位客户机指针处理**：`EmuPtr32Mode` 为 64 位 CE 提供适用的 32 位客户机指针处理，包括 ARM 小端、MIPS 小端及镜像地址归一化、大端转换。该功能主要面向旧式主机内存布局，普通 64 位 Switch 指针并不需要；归一化采用启发式规则，并针对部分常见数值模式设置保护条件。
+- **主机专用数值类型**：提供 `3 Bytes`、`2 Byte Big Endian`、`3 Byte Big Endian` 和 `4 Byte Big Endian` 自定义数值类型。适配器还可选择对应平台的扫描配置，并在特定主机或数值布局需要时关闭 Fast Scan。
+- **区域末尾指针处理**：在 64 位 CE 且启用 32 位指针模式时，针对映射区域末尾最后 4 字节的指针读取提供有限特例；其他越界读取仍会被拒绝。
+
+### 可扩展、可本地化、便于维护
+
+- **适配器即插即用**：将 Lua 适配器放入 `autorun/emurpm/adapters/`，核心会自动发现并注册符合接口要求的适配器。正常新增适配器无需修改核心文件。
+- **兼容外部脚本**：支持 `EmuBase`、`EmuAddr`、`EmuSize`、`EmuNote` 等全局变量约定，并提供 `applyGlobals()` 注入入口，方便现有 Lua 脚本或第三方适配器直接提交映射信息。
+- **语言包即插即用**：动态发现 `autorun/emurpm/lang/` 下的语言文件。语言可跟随 CE 界面语言或 Windows UI 语言自动选择，也可手动指定；无法识别时回退到英文。
+- **增量更新器**：启动时进行非阻塞更新检查，但不会自动下载覆盖文件；用户可主动更新现有文件，也可获取新增适配器和语言包。下载优先使用 GitHub Raw，失败时回退 jsDelivr；安装前检查 Lua 语法，采用临时文件与备份文件替换，替换失败时回滚。适配器和语言包支持热重载，核心引擎更新后提示重启 CE。
+- **高分屏配置界面**：提供自绘滚动条、状态反馈、解析结果显示、窗口尺寸记忆和 12–128 行映射配置。默认不输出大量控制台日志，需要时可在 `About & Updates` 中开启调试日志。
+
+## 🔍 自动寻址如何适应模拟器变化
+
+EmuRPM 并非对所有模拟器使用同一种扫描特征，而是根据各模拟器自身的内存模型选择不同识别依据：
+
+| 模拟器 | 运行时寻址策略 | 主要识别内容 |
+| :--- | :--- | :--- |
+| **Eden** | 解析 Switch NSO 的 `MOD0` 元数据及动态重定位信息，再结合模块簇和内存区域布局进行判断。 | 主 Guest Arena、主代码、堆区块、别名区及可选 SubSDK 模块。 |
+| **Ryubing** | 使用 x64 辅助的虚拟内存区域枚举器，对内存区域进行分组，并验证 NSO/模块候选及其周边内存布局。 | Switch 主内存、堆区块、别名区及可选 SubSDK 模块。 |
+| **Azahar** | 根据页表特征和 FCRAM 映射特征，搜索并校验当前活动的 3DS 页表结构。 | 3DS 代码、堆、线性内存及可选 CRO 区域。 |
+| **melonDS** | 校验 NDS 头部字段、ARM9 入口点与候选 RAM 区域之间的关系，并处理模拟器统一内存池布局。 | 主 RAM、Shared WRAM、ARM7 WRAM、DTCM、卡带 ROM 及 DSi 相关内存布局。 |
+| **PPSSPP** | 优先通过窗口消息接口（`0xB118`）查询模拟器内存基址；接口不可用或结果未通过校验时，回退到进程内存拓扑检查。 | PSP 用户 RAM，以及可选 Kernel RAM / Scratchpad；同时校验常见用户 RAM 容量布局。 |
+| **Snes9x** | 扫描并交叉校验运行时 `Map` / `WriteMap` 结构，并结合 SNES 内存映射和 ROM 头部信息判断。 | WRAM、存档/扩展 RAM、ROM 及受支持增强芯片的内存。 |
+| **Mesen** | 分析 `MesenCore` 内存 API 包装函数/分发代码及运行时内存表，并通过硬件内存尺寸特征校验当前主机核心。 | 多种 Mesen 主机核心的内存符号和区域。 |
+
+适配器在运行期间还会周期性检查进程状态。游戏关闭时，适配器清理过期的游戏符号和映射状态，并返回等待状态；检测到新游戏或内存布局发生变化时，可重新构建映射。各适配器的检测策略及可用区域会因模拟器和构建版本而异。
 
 ## 🎮 已支持模拟器
 
-| 模拟器 | 目标平台 | 映射区域（默认启用 / 可选） | 主要特点 |
-| :--- | :--- | :--- | :--- |
-| **Eden** *(Yuzu 分支)* | Switch（64位） | **默认启用**：`NsMain`、`NsHeap1..K`、`NsAlias1..N`<br>**可选**：`NsSubSdk0..M` | 自动识别 Switch 主内存、堆及别名区域。 |
-| **Ryubing** *(Ryujinx)* | Switch（64位） | **默认启用**：`NsMain`、`NsHeap1..K`、`NsAlias1..N`<br>**可选**：`NsSubSdk0..M` | 自动识别 Switch 内存区域，并支持运行过程中管理的内存区域。 |
-| **Azahar** *(Citra / Lime3DS)* | 3DS（32位） | **默认启用**：`CtrCode`、`CtrHeap`、`CtrLinear`<br>**可选**：`CtrCRO1..N` | 支持 3DS 代码、堆、线性内存及可选 CRO 区域。 |
-| **melonDS** | NDS / DSi（32位） | **默认启用**：`MainRAM (0x02000000)`<br>**可选**：`SharedWRAM`、`ARM7WRAM`、`DTCM`、`CartROM` | 支持 NDS 与 DSi 内存布局，包括 DSi 扩展内存。 |
-| **PPSSPP** | PSP（32位） | **默认启用**：`UserRAM (0x08800000)`<br>**可选**：`KernelRAM`、`Scratchpad` | 支持 PSP 用户 RAM，并可选映射内核 RAM 与 Scratchpad。 |
-| **Snes9x** *(64位及32位)* | SNES / SFC | **默认启用**：`SnesWRAM (0x7E0000)` + SA-1 `SnesBWRAM (0x400000)` / SuperFX `SnesFxRAM (0x700000)`<br>**可选**：`SnesSRAM`、`SnesROM`、`CX4/OBC1` | 支持 SNES WRAM，以及受支持增强芯片使用的扩展内存。 |
-| **Mesen** | SNES / GBA / NES / GB / GBC / SMS / PCE / WS | **默认启用**：对应平台主内存（包括 NES/FDS/MMC5 WRAM、GB HRAM、SA-1/SuperFX、PCE Super CD 与 2MB 街机卡）<br>**可选**：存档 RAM / ROM | 支持多种主机平台的内存映射及部分扩展内存。 |
+下表列出仓库当前集成的适配器。各区域是否可用，取决于当前游戏及模拟器的内存布局。
 
-*注：为兼容旧版 `.ct` 表，`Mesen` 将 `SnesWRAM`、`GameRAM` 等符号注册为宿主机地址。其他适配器注册的是游戏机原生客户机虚拟地址；对应的宿主机地址通过 `+Host` 后缀符号提供。*
+| 模拟器 | 目标平台 | 映射区域与适配器特点 |
+| :--- | :--- | :--- |
+| **Eden** *(Yuzu 分支)* | Nintendo Switch（64位） | `NsMain`、`NsHeap` / `NsHeap2..N`、`NsAlias` / `NsAlias2..N`；可选 `NsSubSdk0..N`。基于 NSO/MOD0 结构解析 Guest 地址；识别 Unity/Unreal Engine 特征并调整堆间隙合并策略，合并阈值可在适配器配置中自定义。 |
+| **Ryubing** *(Ryujinx)* | Nintendo Switch（64位） | `NsMain`、`NsHeap` / `NsHeap2..N`、`NsAlias` / `NsAlias2..N`；可选 `NsSubSdk0..N`。使用专用 x64 区域扫描器及模块簇校验识别 Switch 内存区域。 |
+| **Azahar** *(Citra / Lime3DS)* | Nintendo 3DS（32位 ARM） | `CtrCode`、`CtrHeap`、`CtrLinear`；可选 `CtrCRO1..N`。识别活动页表并校验 FCRAM 映射。 |
+| **melonDS** | Nintendo DS / DSi（32位 ARM） | `MainRAM (0x02000000)`；可选 `SharedWRAM`、`ARM7WRAM`、`DTCM`、`CartROM`。结合 NDS 头部/ARM9 信息识别，并支持统一内存池布局。 |
+| **PPSSPP** | PlayStation Portable（32位 MIPS 客户机） | `UserRAM (0x08800000)`；可选 `KernelRAM`、`Scratchpad`。同时注册 `CW` / `CWBase` 等 CWCheat 相关别名。 |
+| **Snes9x** *(64位及32位版本)* | Super Nintendo / SFC | `SnesWRAM (0x7E0000)`；检测到 SA-1 时映射 `SnesBWRAM (0x400000)`，检测到 SuperFX 时映射 `SnesFxRAM (0x700000)`。还可选映射存档 RAM、ROM 和 CX4/OBC1 协处理器内存，并应用 SNES 专用扫描配置。 |
+| **Mesen** | SNES、GBA、NES/FDS、GB/GBC、SMS/Game Gear、PCE/CD/Arcade、WonderSwan | 识别当前主机核心，并提供对应平台可用的内存符号，包括系统 RAM、存档 RAM、ROM 及部分扩展/图形内存；在可用时还包括 NES/FDS/MMC5 内存、GB HRAM、SNES SA-1/SuperFX 内存和 PCE CD/Arcade Card 内存。为兼容旧 CT 表，保留宿主机地址符号约定。 |
+
+### 地址符号说明
+
+采用 Guest 原生地址映射的适配器，会在适用时注册游戏机地址符号及对应的 Host 地址符号。例如 `NsMain` 表示 Guest 地址，`NsMainHost` 表示该区域在模拟器进程中的宿主机地址。
+
+**Mesen 有意采用不同方式：** 为兼容既有 `.ct` 表，Mesen 保留 `SnesWRAM`、`GameRAM` 等宿主机地址符号约定。使用时不要假设所有适配器的符号地址含义完全相同。
+
+## 🧩 自定义地址映射指南
+
+对于尚未支持的模拟器、额外内存区域，或与适配器默认配置不同的内存布局，可以使用映射配置器自行建立映射。
+
+| 配置项 | 说明 |
+| :--- | :--- |
+| **Host Base Address** | 模拟器进程中内存块的起始地址。支持数值地址及 CE 可解析的符号/表达式。 |
+| **Guest Virtual Start** | 希望该 Host 内存块在 CE 中对应的游戏机虚拟起始地址。 |
+| **Region Size** | 映射字节数。留空时按插件的无限范围规则处理，仍会进行地址空间和重叠校验。 |
+| **Region Note** | 区域说明文字，也可引用 `EmuNote` 全局变量。 |
+| **Enable / Region** | 控制该区域是否参与当前映射。 |
+
+点击 **Preset Vars**，可为尚未填写的字段预置 `EmuBase1`、`EmuAddr1`、`EmuSize1`、`EmuNote1` 等变量名，后续区域按序号递增。这适合已有 Lua 脚本或第三方适配器提供实际地址数值的情况。
+
+对于已有适配器的模拟器，点击 **Auto Address** 会执行一次自动识别并预览当前区域。保持配置不变并点击 **Apply**，即可恢复适配器驱动的自动模式；修改某些区域后再应用，则会进入手动覆盖模式，后台适配器定时器会暂停，避免自动扫描覆盖用户的自定义值。再次点击 **Auto Address** 并应用，即可回到自动识别。
+
+对于没有内置适配器的进程，选择 **Apply Emu Mapping [Manual Setup]** 创建手动配置。保存后的手动方案按进程名区分，后续可自动加载。
 
 ## 📦 安装步骤
 
-1. 前往 **[Releases 发布页](https://github.com/qiuyang1008/CheatEngine-Emulator-Memory-Plugin/releases)** 下载最新版 ZIP，将解压得到的 `emurpm.lua` 和 `emurpm` 文件夹直接放入 `Cheat Engine/autorun/`。*（如果通过 `Code → Download ZIP` 下载，请将压缩包内 `autorun/` 文件夹中的内容复制到 `Cheat Engine/autorun/`。）*
-2. 确认目录结构如下：
+1. 前往 **[Releases 发布页](https://github.com/qiuyang1008/CheatEngine-Emulator-Memory-Plugin/releases)** 下载最新版 ZIP。
+2. 将解压得到的 `emurpm.lua` 和 `emurpm` 文件夹直接放入 `Cheat Engine/autorun/`。如果通过 `Code → Download ZIP` 下载，请将压缩包内 `autorun/` 文件夹中的内容复制到 `Cheat Engine/autorun/`。
+3. 重启 **Cheat Engine**，顶部菜单栏将出现 **`Emulator Memory`**。
+
+目录结构示例：
 
 ```text
 Cheat Engine/autorun/
@@ -53,25 +145,35 @@ Cheat Engine/autorun/
         └── snes9x.lua
 ```
 
-3. 重启 **Cheat Engine**，顶部菜单栏将出现 **`Emulator Memory`**。
+## 🚀 快速开始
 
-## 🚀 使用方式
+1. 启动受支持的模拟器，并在 CE 中附加（Attach）该模拟器进程。
+2. 点击 **`Emulator Memory` → `Apply Emu Mapping [Ready: <Emulator>]`**，启动适配器并应用映射。
+3. 如需在附加进程时自动启用映射，可在 **`Configure Memory Mapping`** 中勾选 **`Auto-apply mapping on process attach`**。
+4. 在 CE 中扫描数值、打开 Memory Viewer、追踪多级指针，或使用受支持的游戏机原生地址。
+5. 打开 **`Configure Memory Mapping`** 查看自动识别结果、启用可选区域或调整映射；可通过 **`Auto Address`** 预览当前识别结果。
+6. 如需配置未内置支持的模拟器，选择 **`Apply Emu Mapping [Manual Setup]`**，设置 Host/Guest 地址范围并保存手动方案。
+7. 如需恢复 CE 原生内存访问，可选择 **`Emulator Memory` → `Restore Native Memory Mode`**。
+8. 如需查看诊断输出，可在 **`About & Updates`** 中启用 **`Enable Debug Log`**。默认情况下控制台日志保持静默。
 
-1. 打开模拟器，并在 CE 中附加（Attach）该模拟器进程。
-2. 点击 **`Emulator Memory` → `Apply Emu Mapping [Ready: <Emulator>]`**，应用已检测到的映射。如需在附加进程时自动应用映射，可在 **`Configure Memory Mapping`** 中勾选 **`Auto-apply mapping on process attach`**。
-3. 扫描数值、追踪多级指针，或输入受支持的游戏机原生地址。
-4. 如需调整映射区域或启用可选区域（例如 `NsSubSdk`、`CtrCRO`、`SnesROM`），打开 **`Configure Memory Mapping`** 修改配置并点击 **`Apply`**。此操作会将当前模拟器的映射切换为手动模式。点击 **`Auto Address`** 后再次点击 **`Apply`**，即可恢复自动识别配置。
-5. 对于尚未内置支持的模拟器，选择 **`Apply Emu Mapping [Manual Setup]`**。手动配置会按进程名保存，供后续使用。
-6. 默认关闭控制台调试日志。如需查看诊断输出，可在 **`About & Updates`** 中启用 **`Enable Debug Log`**。
+## ⚠️ 兼容性说明
+
+- EmuRPM 负责将模拟器进程内存映射到游戏机 Guest 地址范围，不负责模拟主机 CPU/GPU，也不负责执行主机金手指引擎。
+- 金手指兼容主要指地址布局。格式专属命令、条件、按键激活、加密机制及代码处理器不会自动转换为 CE 表格语法。
+- 自动识别依赖各适配器所使用的模拟器内存结构及构建行为。未来上游版本改变相关结构时，可能需要更新适配器。
+- 可选内存区域依赖具体游戏。使用地址前应确认对应区域已启用。
+- 32 位 Guest 指针处理针对适用的旧式主机内存布局，与宿主机进程的指针宽度是不同概念。
+- CE 外部写入可能绕过模拟器内部状态更新，尤其是 GPU 脏页追踪。内存写入成功不代表所有 GPU 贴图或画面效果都会立即刷新。
+- `EmuWPM` 的只读页面写入处理受页面类型及适配器支持范围限制，不保证所有受保护或 GPU 管理页面均可安全修改。
 
 ## 🤝 反馈与贡献
 
 - 如发现问题或希望支持其他模拟器，欢迎提交 **[Issue](https://github.com/qiuyang1008/CheatEngine-Emulator-Memory-Plugin/issues)**。
-- 欢迎贡献语言包和模拟器适配器：分别将单个 `.lua` 文件放入 `autorun/emurpm/lang/` 或 `autorun/emurpm/adapters/` 即可。
+- 欢迎贡献适配器和语言包：按照现有接口，将 Lua 文件放入 `autorun/emurpm/adapters/` 或 `autorun/emurpm/lang/` 即可。
 
 ## 🙏 致谢
 
-本项目的核心 API Hook 思路（`ReadProcessMemory` / `WriteProcessMemory` / `VirtualQueryEx`）基于 Cheat Engine 作者 **Dark Byte** 的原版 [`emurpm.lua`](https://github.com/cheat-engine/cheat-engine/blob/master/Cheat%20Engine/bin/autorun/emurpm.lua) 进行重构和扩展。感谢 Dark Byte 创建 Cheat Engine，并开创模拟器内存映射这一实现方向。
+本项目的核心 API Hook 思路（`ReadProcessMemory`、`WriteProcessMemory` 和 `VirtualQueryEx`）基于 Cheat Engine 作者 **Dark Byte** 的原版 [`emurpm.lua`](https://github.com/cheat-engine/cheat-engine/blob/master/Cheat%20Engine/bin/autorun/emurpm.lua) 进行重构和扩展。感谢 Dark Byte 创建 Cheat Engine 及原始模拟器内存映射实现。
 
 ## 📄 开源协议
 
