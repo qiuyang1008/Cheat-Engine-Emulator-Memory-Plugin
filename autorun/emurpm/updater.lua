@@ -9,7 +9,7 @@
 if not emurpm then return nil end
 
 local updater = {
-  VERSION = "1.0.0",
+  VERSION = "1.1.0",
   BRANCH  = "main",
   isBusy  = false
 }
@@ -19,6 +19,68 @@ local log = emurpm.log
 
 local function trim(s)
   return (tostring(s or ""):gsub("^%s+", ""):gsub("%s+$", ""))
+end
+
+local SHA256_K = {
+  0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
+  0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
+  0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,
+  0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,
+  0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,
+  0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,
+  0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,
+  0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2
+}
+
+local function rrot(x, n)
+  return ((x >> n) | (x << (32 - n))) & 0xFFFFFFFF
+end
+
+local function sha256HexLF(rawStr)
+  local msg    = (rawStr or ""):gsub("\r\n", "\n")
+  local bitLen = #msg * 8
+  local padLen = (56 - ((#msg + 1) % 64)) % 64
+  local lenBytes = {}
+  for i = 7, 0, -1 do
+    lenBytes[#lenBytes + 1] = string.char((bitLen >> (i * 8)) & 0xFF)
+  end
+  msg = msg .. "\128" .. string.rep("\0", padLen) .. table.concat(lenBytes)
+
+  local h0, h1, h2, h3 = 0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a
+  local h4, h5, h6, h7 = 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19
+  local W = {}
+
+  for blk = 1, #msg, 64 do
+    for j = 1, 16 do
+      local idx = blk + (j - 1) * 4
+      local b1, b2, b3, b4 = msg:byte(idx, idx + 3)
+      W[j] = (b1 << 24) | (b2 << 16) | (b3 << 8) | b4
+    end
+    for j = 17, 64 do
+      local w15, w2 = W[j - 15], W[j - 2]
+      local s0 = rrot(w15, 7) ~ rrot(w15, 18) ~ (w15 >> 3)
+      local s1 = rrot(w2, 17) ~ rrot(w2, 19) ~ (w2 >> 10)
+      W[j] = (W[j - 16] + s0 + W[j - 7] + s1) & 0xFFFFFFFF
+    end
+
+    local a, b, c, d, e, f, g, h = h0, h1, h2, h3, h4, h5, h6, h7
+    for j = 1, 64 do
+      local S1    = rrot(e, 6) ~ rrot(e, 11) ~ rrot(e, 25)
+      local ch    = (e & f) ~ (((~e) & 0xFFFFFFFF) & g)
+      local temp1 = (h + S1 + ch + SHA256_K[j] + W[j]) & 0xFFFFFFFF
+      local S0    = rrot(a, 2) ~ rrot(a, 13) ~ rrot(a, 22)
+      local maj   = (a & b) ~ (a & c) ~ (b & c)
+      local temp2 = (S0 + maj) & 0xFFFFFFFF
+      h, g, f, e, d, c, b, a = g, f, e, (d + temp1) & 0xFFFFFFFF, c, b, a, (temp1 + temp2) & 0xFFFFFFFF
+    end
+
+    h0 = (h0 + a) & 0xFFFFFFFF; h1 = (h1 + b) & 0xFFFFFFFF
+    h2 = (h2 + c) & 0xFFFFFFFF; h3 = (h3 + d) & 0xFFFFFFFF
+    h4 = (h4 + e) & 0xFFFFFFFF; h5 = (h5 + f) & 0xFFFFFFFF
+    h6 = (h6 + g) & 0xFFFFFFFF; h7 = (h7 + h) & 0xFFFFFFFF
+  end
+
+  return string.format("%08x%08x%08x%08x%08x%08x%08x%08x", h0, h1, h2, h3, h4, h5, h6, h7)
 end
 
 -- 解析主版本号 x.y.z，比较 vA 与 vB (返回 1 / 0 / -1)
@@ -96,17 +158,21 @@ local function parseManifest(text)
   for rawLine in text:gmatch("[^\r\n]+") do
     local line = trim(rawLine)
     if line ~= "" and line:sub(1, 1) ~= "#" then
-      local relPath, ver, cat = line:match("^([^|]+)|([^|]+)|([^|]+)$")
+      local relPath, ver, cat, sha = line:match("^([^|]+)|([^|]+)|([^|]+)|([^|]+)$")
+      if not relPath then
+        relPath, ver, cat = line:match("^([^|]+)|([^|]+)|([^|]+)$")
+        sha = nil
+      end
       if relPath and ver then
         relPath = trim(relPath):gsub("\\", "/")
         ver     = trim(ver)
         cat     = trim(cat or "other"):lower()
+        sha     = sha and trim(sha):lower() or nil
+        if sha and (#sha ~= 64 or not sha:match("^%x+$")) then sha = nil end
         if isSafeRelLuaPath(relPath) and ver:match("^%d+%.%d+") then
-          entries[#entries + 1] = {
-            relPath  = relPath,
-            version  = ver,
-            category = cat
-          }
+          local entry = { relPath = relPath, version = ver, category = cat }
+          if sha then entry.sha256 = sha end
+          entries[#entries + 1] = entry
         end
       end
     end
@@ -119,6 +185,13 @@ local function isValidManifestText(text)
   return #parseManifest(text) > 0
 end
 
+local function extractVersionFromContent(content)
+  if type(content) ~= "string" then return nil end
+  return content:match('emurpm%.VERSION%s*=%s*"([%d%.]+)"')
+      or content:match('VERSION%s*=%s*"([%d%.]+)"')
+      or content:match('version%s*=%s*"([%d%.]+)"')
+end
+
 -- 从本地磁盘文件读取当前版本号；文件不存在返回 nil（自动判定为“增量新增”）
 local function getLocalFileVersion(relPath)
   local fullPath = emurpm.AUTORUN_DIR .. relPath:gsub("/", "\\")
@@ -127,9 +200,7 @@ local function getLocalFileVersion(relPath)
   local content = f:read("*a") or ""
   f:close()
 
-  local ver = content:match('emurpm%.VERSION%s*=%s*"([%d%.]+)"')
-           or content:match('VERSION%s*=%s*"([%d%.]+)"')
-           or content:match('version%s*=%s*"([%d%.]+)"')
+  local ver = extractVersionFromContent(content)
   return ver or "0.0.0", true
 end
 
@@ -144,6 +215,7 @@ local function computePendingUpdates(entries)
         remoteV  = item.version,
         localV   = nil,
         category = item.category,
+        sha256   = item.sha256,
         isNew    = true
       }
     elseif compareSemver(item.version, localVer) > 0 then
@@ -152,6 +224,7 @@ local function computePendingUpdates(entries)
         remoteV  = item.version,
         localV   = localVer,
         category = item.category,
+        sha256   = item.sha256,
         isNew    = false
       }
     end
@@ -224,6 +297,8 @@ local function downloadAndInstall(repo, pendingList, aboutForm)
     local failCount   = 0
     local coreUpdated = false
     local total       = #pendingList
+    local staged      = {}
+    local failures    = {}
 
     for idx, item in ipairs(pendingList) do
       synchronize(function()
@@ -238,28 +313,56 @@ local function downloadAndInstall(repo, pendingList, aboutForm)
         return chunk ~= nil
       end)
 
-      if body then
+      if not body then
+        failCount = failCount + 1
+        failures[#failures + 1] = item.relPath .. ": download or Lua syntax check failed"
+        synchronize(function()
+          log(string.format("[EmuRPM Updater] Download or Lua syntax check failed for %s", item.relPath))
+        end)
+      else
+        local codeVersion = extractVersionFromContent(body) or "0.0.0"
+        if compareSemver(codeVersion, item.remoteV) < 0 then
+          failCount = failCount + 1
+          failures[#failures + 1] = item.relPath .. ": content version " .. codeVersion .. " is older than " .. item.remoteV
+          synchronize(function()
+            log(string.format("[EmuRPM Updater] Version mismatch for %s: content=%s manifest=%s", item.relPath, codeVersion, item.remoteV))
+          end)
+        elseif item.sha256 and sha256HexLF(body) ~= item.sha256 then
+          failCount = failCount + 1
+          failures[#failures + 1] = item.relPath .. ": SHA-256 mismatch"
+          synchronize(function()
+            log(string.format("[EmuRPM Updater] SHA-256 mismatch for %s", item.relPath))
+          end)
+        else
+          staged[#staged + 1] = {
+            item = item,
+            body = body,
+            srcTag = srcTag
+          }
+        end
+      end
+    end
+
+    if failCount == 0 then
+      for _, entry in ipairs(staged) do
+        local item = entry.item
         local fullPath = emurpm.AUTORUN_DIR .. item.relPath:gsub("/", "\\")
-        local okWrite, wErr = writeFileAtomic(fullPath, body)
+        local okWrite, wErr = writeFileAtomic(fullPath, entry.body)
         if okWrite then
           okCount = okCount + 1
           if item.category == "core" or item.relPath == "emurpm.lua" or item.relPath == "emurpm/updater.lua" then
             coreUpdated = true
           end
           synchronize(function()
-            log(string.format("[EmuRPM Updater] Installed %s v%s (via %s)", item.relPath, item.remoteV, tostring(srcTag)))
+            log(string.format("[EmuRPM Updater] Installed %s v%s (via %s)", item.relPath, item.remoteV, tostring(entry.srcTag)))
           end)
         else
           failCount = failCount + 1
+          failures[#failures + 1] = item.relPath .. ": write failed: " .. tostring(wErr)
           synchronize(function()
             log(string.format("[EmuRPM Updater] Write error for %s: %s", item.relPath, tostring(wErr)))
           end)
         end
-      else
-        failCount = failCount + 1
-        synchronize(function()
-          log(string.format("[EmuRPM Updater] Download or Lua syntax check failed for %s", item.relPath))
-        end)
       end
     end
 
@@ -283,8 +386,9 @@ local function downloadAndInstall(repo, pendingList, aboutForm)
           if messageDialog then messageDialog(msg, mtInformation, mbOK) end
         end
       else
+        local reason = (#failures > 0) and ("\n\n" .. table.concat(failures, "\n")) or ""
         local msg = TF("upd_partial_fail",
-          "Update finished with %d error(s) (succeeded: %d). Check Debug Log for details.", failCount, okCount)
+          "Update aborted with %d error(s) (succeeded: %d). Check Debug Log for details.", failCount, okCount) .. reason
         setAboutStatus(aboutForm, msg, 0x0000CC)
         if messageDialog then messageDialog(msg, mtWarning, mbOK) end
       end
@@ -385,7 +489,7 @@ function updater.checkManual(aboutForm)
         "Found %d update(s):\n\n%s\n\nDownload and install now?",
         #pending, table.concat(listLines, "\n"))
 
-      local ans = messageDialog and messageDialog(prompt, mtConfirmation, mbYes, mbNo) or mrYes
+      local ans = messageDialog and messageDialog(prompt, mtConfirmation, mbYes, mbNo) or mrNo
       if ans == mrYes then
         downloadAndInstall(repo, pending, aboutForm)
       else

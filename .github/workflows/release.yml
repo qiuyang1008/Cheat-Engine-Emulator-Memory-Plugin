@@ -22,13 +22,31 @@ jobs:
           TAG="${GITHUB_REF_NAME}"
           ZIP_NAME="CheatEngine-Emulator-Memory-Plugin-${TAG}.zip"
 
-          echo "Checking manifest.txt entries..."
-          while IFS='|' read -r rel_path ver cat; do
+          echo "Checking manifest.txt entries (existence, version & LF SHA-256)..."
+          while IFS='|' read -r rel_path ver cat expected_sha; do
             rel_path="$(echo "${rel_path:-}" | tr -d '\r' | xargs)"
+            ver="$(echo "${ver:-}" | tr -d '\r' | xargs)"
+            expected_sha="$(echo "${expected_sha:-}" | tr -d '\r' | xargs | tr 'A-Z' 'a-z')"
             [[ -z "$rel_path" || "$rel_path" == \#* ]] && continue
-            if [[ ! -f "autorun/$rel_path" ]]; then
-              echo "::error::Missing file listed in manifest.txt: autorun/$rel_path"
+
+            target="autorun/$rel_path"
+            if [[ ! -f "$target" ]]; then
+              echo "::error::Missing file listed in manifest.txt: $target"
               exit 1
+            fi
+
+            actual_ver="$(grep -Eo '(emurpm\.VERSION|VERSION|version)[[:space:]]*=[[:space:]]*\"[0-9]+\.[0-9]+(\.[0-9]+)?\"' "$target" | head -n 1 | grep -Eo '[0-9]+\.[0-9]+(\.[0-9]+)?' | head -n 1)"
+            if [[ -n "$actual_ver" && "$actual_ver" != "$ver" ]]; then
+              echo "::error::Version mismatch for $target (manifest=$ver, content=$actual_ver)"
+              exit 1
+            fi
+
+            if [[ -n "$expected_sha" ]]; then
+              actual_sha="$(tr -d '\r' < "$target" | sha256sum | awk '{print $1}')"
+              if [[ "$actual_sha" != "$expected_sha" ]]; then
+                echo "::error::SHA-256 mismatch for $target (manifest=$expected_sha, actual=$actual_sha)"
+                exit 1
+              fi
             fi
           done < manifest.txt
 

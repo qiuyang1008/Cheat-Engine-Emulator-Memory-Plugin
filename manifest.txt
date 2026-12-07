@@ -1,15 +1,15 @@
 # CheatEngine-Emulator-Memory-Plugin Official Update Manifest
-# Format: relative_path_under_autorun|version|category
+# Format: relative_path_under_autorun|version|category|sha256
 # Categories: core | lang | adapter
 
-emurpm.lua|2.1.0|core
-emurpm/updater.lua|1.0.0|core
-emurpm/lang/en.lua|1.0.0|lang
-emurpm/lang/zh_cn.lua|1.0.0|lang
-emurpm/adapters/azahar.lua|2.0.0|adapter
-emurpm/adapters/eden.lua|2.0.1|adapter
-emurpm/adapters/melonds.lua|2.0.0|adapter
-emurpm/adapters/mesen.lua|2.0.1|adapter
-emurpm/adapters/ppsspp.lua|2.0.0|adapter
-emurpm/adapters/ryubing.lua|2.0.0|adapter
-emurpm/adapters/snes9x.lua|2.0.0|adapter
+emurpm.lua|2.2.0|core|c766b1f9aab400b510810d45f87ea7a3b0b097b8a0832ff36ac558c70f557d81
+emurpm/updater.lua|1.1.0|core|6692e77548fc8c6156f9f6f290ecf873ccfe055e26ac9fa828414363d945ec04
+emurpm/lang/en.lua|1.0.0|lang|ba4fe321f04e5b5c9844d27e0ab3ee4708cddf42548ffe13602f77369b4dcf30
+emurpm/lang/zh_cn.lua|1.0.0|lang|7ef4412c0d7978b834b7bcbf656eaeac4a5700e96a07dc0907d2a366266d4659
+emurpm/adapters/azahar.lua|2.0.0|adapter|2c6e8fad3d4846551615df7e0ccd96bbef892903b2845de003ac1f9988564b7a
+emurpm/adapters/eden.lua|2.0.1|adapter|3c45b87ec0fd7d418f8eaddc154f68a64a7e52cf7a631d908ced03c2bda1b344
+emurpm/adapters/melonds.lua|2.0.0|adapter|ebddc8a2a07b3c940476df895309f9cc1269373d25dfcd80fd365a36dca8dbbd
+emurpm/adapters/mesen.lua|2.0.1|adapter|6169d685ce6bdd5ff6c911fe9e8215c59716e72791e135061d201c3df96a4126
+emurpm/adapters/ppsspp.lua|2.0.0|adapter|3aa0fe116e44dd892ea5ae90cc3d83b80876f20f1439c331554703b8afc505bf
+emurpm/adapters/ryubing.lua|2.0.0|adapter|bf857aa75f274b766afb9a1f7e08dea8bb1dfc56ef978033d89c86c18e002105
+emurpm/adapters/snes9x.lua|2.0.0|adapter|a7fed9bba4e1b75dec2c9d9f8393b68b2ca56c83215e7fd515c89d752dbcb21c

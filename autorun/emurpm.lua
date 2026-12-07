@@ -10,7 +10,7 @@
 -- ============================================================================
 
 emurpm = emurpm or {}
-emurpm.VERSION = "2.1.0"
+emurpm.VERSION = "2.2.0"
 emurpm.META = {
   author = "Riki",
   github = "https://github.com/qiuyang1008/CheatEngine-Emulator-Memory-Plugin",
@@ -44,6 +44,9 @@ emurpm.currentProcKey      = ""
 emurpm.lastOpenedPid       = getOpenedProcessID() or 0
 emurpm.pendingNativeCleanup = false
 emurpm.bypassDepth         = 0
+emurpm.ownedCustomTypes   = emurpm.ownedCustomTypes or {}
+emurpm.savedFastScanState = nil
+emurpm.bypassOwnerTid     = nil
 emurpm.pausedForPreview    = false
 emurpm.hasUpdateAvailable  = false
 emurpm.updater             = nil
@@ -368,17 +371,23 @@ local function getCurrentThreadIdSafe()
 end
 
 function emurpm.withNativeMemory(fn)
+  -- Must be called from CE main thread
   local bypassAddr = getAddressSafe("EmuBypassTid", true)
   local tid = getCurrentThreadIdSafe()
   if bypassAddr and bypassAddr ~= 0 and tid then
     local prevDepth = emurpm.bypassDepth or 0
+    if prevDepth > 0 and emurpm.bypassOwnerTid ~= tid then
+      error("[EmuRPM] withNativeMemory must only be called from CE main thread")
+    end
     emurpm.bypassDepth = prevDepth + 1
     if prevDepth == 0 then
+      emurpm.bypassOwnerTid = tid
       writeIntegerLocal(bypassAddr, tid)
     end
     local ok, r1, r2, r3, r4, r5, r6, r7, r8 = pcall(fn)
     emurpm.bypassDepth = math.max(0, (emurpm.bypassDepth or 1) - 1)
     if emurpm.bypassDepth == 0 then
+      emurpm.bypassOwnerTid = nil
       writeIntegerLocal(bypassAddr, 0)
     end
     if not ok then error(r1) end
@@ -682,41 +691,24 @@ local CustomTypeDefs = {
 
 local function unloadSingleCustomType(typeName)
   pcall(function()
+    if not emurpm.ownedCustomTypes[typeName] then return end
     local ct = getCustomType and getCustomType(typeName) or nil
     if not ct then return end
-
-    local mf = MainFormRef or getMainForm()
-    if mf and mf.VarType and mf.VarType.Text == typeName then
-      if (not mf.VarType.Enabled) and mf.btnNewScan then
-        if mf.btnNewScan.doClick then
-          mf.btnNewScan.doClick()
-        elseif mf.btnNewScan.OnClick then
-          mf.btnNewScan.OnClick(mf.btnNewScan)
-        end
-      end
-
-      mf.VarType.ItemIndex = 3
-      if mf.VarType.OnChange then
-        mf.VarType.OnChange(mf.VarType)
-      end
-    end
 
     local al = getAddressList()
     if al and al.Count then
       for i = 0, al.Count - 1 do
         local rec = al.getMemoryRecord(i)
         if rec and rec.CustomTypeName == typeName then
-          rec.Type = vtDword or 2
+          return
         end
       end
     end
-
+    local mf = MainFormRef or getMainForm()
+    if mf and mf.VarType and mf.VarType.Text == typeName then return end
     ct.destroy()
+    emurpm.ownedCustomTypes[typeName] = nil
   end)
-end
-
-for _, tName in ipairs(CustomTypeOrder) do
-  unloadSingleCustomType(tName)
 end
 
 local function registerSingleCustomType(typeName)
@@ -724,6 +716,8 @@ local function registerSingleCustomType(typeName)
     local ct = getCustomType and getCustomType(typeName) or nil
     if not ct and CustomTypeDefs[typeName] then
       registerCustomTypeAutoAssembler(CustomTypeDefs[typeName])
+      local newCt = getCustomType and getCustomType(typeName) or nil
+      if newCt then emurpm.ownedCustomTypes[typeName] = true end
     end
   end)
 end
@@ -745,9 +739,7 @@ function emurpm.syncCustomTypes(isApplying)
       end
     end
   else
-    for _, tName in ipairs(CustomTypeOrder) do
-      unloadSingleCustomType(tName)
-    end
+    -- Keep plugin-owned custom types in CE dropdown across process/native transitions.
   end
 end
 
@@ -756,17 +748,28 @@ function emurpm.setFastScanState(disableFastScan)
   pcall(function()
     local mf = MainFormRef or getMainForm()
     if not mf then return end
-    if mf.cbFastScan then
-      local targetChecked = (not disableFastScan)
-      if mf.cbFastScan.Checked ~= targetChecked then
-        mf.cbFastScan.Checked = targetChecked
-        if mf.cbFastScan.OnClick then
-          mf.cbFastScan.OnClick(mf.cbFastScan)
-        end
+    if disableFastScan then
+      if emurpm.savedFastScanState == nil then
+        emurpm.savedFastScanState = {
+          checked = mf.cbFastScan and mf.cbFastScan.Checked or false,
+          alignment = mf.edtAlignment and mf.edtAlignment.Text or "4"
+        }
       end
-    end
-    if (not disableFastScan) and mf.edtAlignment then
-      mf.edtAlignment.Text = "4"
+      if mf.cbFastScan and not mf.cbFastScan.Checked then
+        mf.cbFastScan.Checked = false
+      elseif mf.cbFastScan then
+        mf.cbFastScan.Checked = true
+        mf.cbFastScan.Checked = false
+        if mf.cbFastScan.OnClick then mf.cbFastScan.OnClick(mf.cbFastScan) end
+      end
+    elseif emurpm.savedFastScanState ~= nil then
+      local saved = emurpm.savedFastScanState
+      if mf.cbFastScan and mf.cbFastScan.Checked ~= saved.checked then
+        mf.cbFastScan.Checked = saved.checked
+        if mf.cbFastScan.OnClick then mf.cbFastScan.OnClick(mf.cbFastScan) end
+      end
+      if mf.edtAlignment then mf.edtAlignment.Text = saved.alignment end
+      emurpm.savedFastScanState = nil
     end
   end)
 end
@@ -825,7 +828,9 @@ function emurpm.isGroupAllEmpty(grp)
      and emurpm.isTextEmpty(grp.edtNote.Text)
 end
 
-function emurpm.parseEmuValue(str)
+function emurpm.parseEmuValue(str, depth)
+  depth = depth or 0
+  if depth > 4 then return nil end
   if not str then return nil end
   str = str:match("^%s*(.-)%s*$")
   if str == "" then return nil end
@@ -835,7 +840,7 @@ function emurpm.parseEmuValue(str)
     if type(gVal) == "number" then
       return gVal
     elseif type(gVal) == "string" and gVal ~= str then
-      return emurpm.parseEmuValue(gVal)
+      return emurpm.parseEmuValue(gVal, depth + 1)
     end
   end
 
@@ -856,11 +861,13 @@ function emurpm.parseEmuValue(str)
     return addr
   end
 
-  local safeEnv = { math = math, tonumber = tonumber }
-  local fn = load("return " .. str, "=emurpm_expr", "t", safeEnv)
-  if fn then
-    local ok, val = pcall(fn)
-    if ok and type(val) == "number" then return val end
+  if str:match("^[%w%s%+%-%*/%%%(%)%.&|~<>]+$") then
+    local safeEnv = { math = math, tonumber = tonumber }
+    local fn = load("return " .. str, "=emurpm_expr", "t", safeEnv)
+    if fn then
+      local ok, val = pcall(fn)
+      if ok and type(val) == "number" then return val end
+    end
   end
 
   return nil
@@ -870,15 +877,14 @@ function emurpm.parseEmuNote(str)
   if not str then return nil end
   str = str:match("^%s*(.-)%s*$")
   if str == "" then return nil end
-
-  if _G[str] ~= nil then
-    local val = tostring(_G[str]):match("^%s*(.-)%s*$")
-    return (val ~= "") and val or nil
-  end
-
-  if str:match("^[Ee]mu[Nn]ote%d*$") or str:match("^%$[a-zA-Z_]") then
+  if str:match("^[Ee]mu[Nn]ote%d*$") then
+    if _G[str] ~= nil then
+      local val = tostring(_G[str]):match("^%s*(.-)%s*$")
+      return (val ~= "") and val or nil
+    end
     return nil
   end
+  if str:match("^%$[a-zA-Z_]") then return nil end
 
   return str
 end
@@ -1368,10 +1374,7 @@ function emurpm.buildEmuForm()
   frmEmuMemory.OnClose = function(sender)
     emurpm.isDraggingScroll = false
     emurpm.saveWindowSize()
-    if emurpm.pausedForPreview and emurpm.runMode == "adapter_active" and emurpm.activeAdapter then
-      emurpm.pausedForPreview = false
-      emurpm.startAdapter(emurpm.activeAdapter)
-    end
+    emurpm.resumePreviewPausedAdapter()
     return CA_HIDE
   end
 
@@ -1595,10 +1598,7 @@ function emurpm.buildEmuForm()
   btnClose.OnClick = function()
     emurpm.isDraggingScroll = false
     emurpm.saveWindowSize()
-    if emurpm.pausedForPreview and emurpm.runMode == "adapter_active" and emurpm.activeAdapter then
-      emurpm.pausedForPreview = false
-      emurpm.startAdapter(emurpm.activeAdapter)
-    end
+    emurpm.resumePreviewPausedAdapter()
     frmEmuMemory.hide()
   end
 
@@ -1889,10 +1889,12 @@ end
 
 -- ==================== 6. 分配动态区域表 (128 槽位) 与 RPM/WPM/VQE 底层汇编钩子 ====================
 if windows_ReadProcessMemory then
-  if onAPIPointerChange then onAPIPointerChange(nil) end
-  setAPIPointer(1, windows_ReadProcessMemory)
-  setAPIPointer(2, windows_WriteProcessMemory)
-  setAPIPointer(3, windows_VirtualQueryEx)
+  if getAddressSafe("EmuRPM", true) ~= nil then
+    if onAPIPointerChange then onAPIPointerChange(nil) end
+    setAPIPointer(1, windows_ReadProcessMemory)
+    setAPIPointer(2, windows_WriteProcessMemory)
+    setAPIPointer(3, windows_VirtualQueryEx)
+  end
 end
 
 if getAddressSafe("EmuRPM", true) or getAddressSafe("EmuHookMem", true) then
@@ -1910,9 +1912,10 @@ if getAddressSafe("EmuRPM", true) or getAddressSafe("EmuHookMem", true) then
 end
 
 local extraSlotsAsm = string.rep("  dq 0,0,0,0\n", emurpm.HARD_MAX_REGIONS - 1)
+local hookMemSize = math.max(8192, emurpm.HARD_MAX_REGIONS * 0x20 + 0x1000)
 
 local aaOk, aaErr = autoAssemble([[
-  alloc(EmuHookMem, 8192)
+  alloc(EmuHookMem, ]] .. tostring(hookMemSize) .. [[)
   label(EmuRegions)
   label(EmuRegionCount)
   label(EmuPtr32Mode)
@@ -2894,7 +2897,7 @@ function emurpm.getCurrentProcessKey()
     end)
   end
   name = name:match("([^\\/]+)$") or name
-  return name:lower():gsub("[^%w%._%-]", "_")
+  return (name:lower():gsub("[^%w%._%-]", "_"))
 end
 
 function emurpm.getManualProfileSettings(procKey)
@@ -3056,9 +3059,18 @@ function emurpm.refreshResolvedLabels()
     local conflictIdx = nil
     for _, acc in ipairs(acceptedRegions) do
       if acc.hasSize then
-        if item.effVirt < acc.virtEnd and desiredEnd > acc.virtBase then
-          conflictIdx = acc.index
-          break
+        if item.hasSize then
+          if item.effVirt < acc.virtEnd and desiredEnd > acc.virtBase then
+            conflictIdx = acc.index
+            break
+          end
+        else
+          if item.effVirt >= acc.virtBase and item.effVirt < acc.virtEnd then
+            conflictIdx = acc.index
+            break
+          elseif item.effVirt < acc.virtBase and desiredEnd > acc.virtBase then
+            desiredEnd = acc.virtBase
+          end
         end
       else
         if item.effVirt == acc.virtBase then
@@ -3192,6 +3204,7 @@ function emurpm.restoreNativeMode(keepAdapter)
   local bypassAddr = getAddressSafe("EmuBypassTid", true)
   if bypassAddr and bypassAddr ~= 0 then writeIntegerLocal(bypassAddr, 0) end
   emurpm.bypassDepth = 0
+  emurpm.bypassOwnerTid = nil
 
   emurpm.isActive = false
   emurpm.activeCount = 0
@@ -3281,7 +3294,7 @@ function emurpm.emuSetAddress(sender, opts)
         if frmEmuMemory and frmEmuMemory.cbTypeBE4 and frmEmuMemory.cbTypeBE4.Checked then
           ptrModeVal = 3
         else
-          ptrModeVal = 2
+          ptrModeVal = 1
         end
       end
     end
@@ -3292,6 +3305,7 @@ function emurpm.emuSetAddress(sender, opts)
     math.max(emurpm.MAX_REGIONS, emurpm.lastWrittenSlots or 12, #validRegions)
   )
 
+  writeIntegerLocal(countAddr, 0)
   for i = 0, clearLimit - 1 do
     local slotAddr = regionsBaseAddr + (i * 0x20)
     local reg = validRegions[i + 1]
@@ -3532,6 +3546,16 @@ function emurpm.startAdapter(adapter)
   emurpm.updateStatusUI()
 end
 
+function emurpm.resumePreviewPausedAdapter()
+  if emurpm.pausedForPreview and emurpm.activeAdapter
+     and (emurpm.runMode == "adapter_active" or emurpm.runMode == "adapter_wait") then
+    emurpm.pausedForPreview = false
+    emurpm.startAdapter(emurpm.activeAdapter)
+  else
+    emurpm.pausedForPreview = false
+  end
+end
+
 function emurpm.runAutoAddressPreview()
   if getOpenedProcessID() == 0 then
     emurpm.showTempStatusFeedback(emurpm.T("log_need_process"), 0x0055CC)
@@ -3542,13 +3566,17 @@ function emurpm.runAutoAddressPreview()
     return
   end
 
-  if emurpm.runMode == "adapter_active" and emurpm.activeAdapter == emurpm.matchedAdapter then
+  if emurpm.activeAdapter == emurpm.matchedAdapter
+     and (emurpm.runMode == "adapter_active" or emurpm.runMode == "adapter_wait") then
     emurpm.pausedForPreview = true
+  else
+    emurpm.pausedForPreview = false
   end
   emurpm.pauseActiveAdapterTimer()
   local ad = emurpm.matchedAdapter
   local ok, slotCount = pcall(ad.scanOnce, true)
   if not ok then
+    emurpm.resumePreviewPausedAdapter()
     emurpm.log(emurpm.T("log_adapter_error", ad.name, tostring(slotCount)))
     emurpm.showTempStatusFeedback(emurpm.T("log_adapter_error", ad.name, tostring(slotCount)), 0x0000CC)
     return
@@ -3677,6 +3705,7 @@ function emurpm.emergencyUnhook()
   local bypassAddr = getAddressSafe("EmuBypassTid", true)
   if bypassAddr and bypassAddr ~= 0 then writeIntegerLocal(bypassAddr, 0) end
   emurpm.bypassDepth = 0
+  emurpm.bypassOwnerTid = nil
   if emurpm.isActive then emurpm.pendingNativeCleanup = true end
   emurpm.isActive    = false
   emurpm.activeCount = 0
@@ -3755,12 +3784,11 @@ emurpm.attachDeferTimer.OnTimer = function(timer)
   emurpm.onProcessChanged()
 end
 
-if emurpm.OldOnOpenProcess ~= nil then
+if emurpm.OldOnOpenProcess ~= nil and emurpm.hookedOnOpenProcess
+   and onOpenProcess == emurpm.OnOpenProcessHook then
   onOpenProcess = emurpm.OldOnOpenProcess
-  emurpm.OldOnOpenProcess = nil
-elseif emurpm.hookedOnOpenProcess and onOpenProcess == emurpm.OnOpenProcessHook then
-  onOpenProcess = nil
 end
+emurpm.OldOnOpenProcess = nil
 local prevOnOpenProcess = onOpenProcess
 emurpm.OldOnOpenProcess = prevOnOpenProcess
 function onOpenProcess(processid)
@@ -3772,14 +3800,13 @@ end
 emurpm.OnOpenProcessHook = onOpenProcess
 emurpm.hookedOnOpenProcess = true
 
-if emurpm.OldOnProcessOpened ~= nil then
-  MainForm.OnProcessOpened = emurpm.OldOnProcessOpened
-  emurpm.OldOnProcessOpened = nil
-elseif emurpm.hookedOnProcessOpened and MainForm.OnProcessOpened == emurpm.OnProcessOpened then
-  MainForm.OnProcessOpened = nil
+if emurpm.OldOnProcessOpened ~= nil and emurpm.hookedOnProcessOpened
+   and MainFormRef.OnProcessOpened == emurpm.OnProcessOpened then
+  MainFormRef.OnProcessOpened = emurpm.OldOnProcessOpened
 end
+emurpm.OldOnProcessOpened = nil
 
-local prevOnProcessOpened = MainForm.OnProcessOpened
+local prevOnProcessOpened = MainFormRef.OnProcessOpened
 function emurpm.OnProcessOpened(processid, processhandle, caption)
   emurpm.scheduleProcessChange(processid)
   if prevOnProcessOpened ~= nil then
@@ -3788,7 +3815,7 @@ function emurpm.OnProcessOpened(processid, processhandle, caption)
 end
 
 emurpm.OldOnProcessOpened = prevOnProcessOpened
-MainForm.OnProcessOpened = emurpm.OnProcessOpened
+MainFormRef.OnProcessOpened = emurpm.OnProcessOpened
 emurpm.hookedOnProcessOpened = true
 
 -- ==================== 9. “关于与更新”弹窗、动态语言菜单与热重载 ====================
@@ -4173,7 +4200,8 @@ end
 
 -- 启动初始化流程
 emurpm.loadLanguagePacks()
-emurpm.loadGlobalPrefs()
+emurpm.langSetting = emurpm.settings.Value["language"] or "auto"
+emurpm.resolveActiveLang()
 emurpm.buildEmuForm()
 emurpm.loadGlobalPrefs()
 emurpm.loadAdapters()
