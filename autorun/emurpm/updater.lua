@@ -9,7 +9,7 @@
 if not emurpm then return nil end
 
 local updater = {
-  VERSION = "1.1.1",
+  VERSION = "1.1.2",
   BRANCH  = "main",
   isBusy  = false
 }
@@ -243,44 +243,6 @@ local function hasAutorunWritePermission()
   return true
 end
 
--- 原子写入：.tmp 落盘校验 -> 旧文件备份 .bak -> 替换 -> 删除 .bak（失败自动回滚）
-local function writeFileAtomic(fullPath, content)
-  local tmpPath = fullPath .. ".tmp"
-  local bakPath = fullPath .. ".bak"
-
-  local f = io.open(tmpPath, "wb")
-  if not f then return false, "Cannot open temp file for writing" end
-  local okW = f:write(content)
-  f:close()
-  if not okW then
-    os.remove(tmpPath)
-    return false, "Write failed"
-  end
-
-  os.remove(bakPath)
-  local hadOld = false
-  local testOld = io.open(fullPath, "rb")
-  if testOld then
-    testOld:close()
-    hadOld = true
-    local okBak = os.rename(fullPath, bakPath)
-    if not okBak then
-      os.remove(tmpPath)
-      return false, "Backup rename failed"
-    end
-  end
-
-  local okMove = os.rename(tmpPath, fullPath)
-  if not okMove then
-    if hadOld then os.rename(bakPath, fullPath) end
-    os.remove(tmpPath)
-    return false, "Replace rename failed"
-  end
-
-  if hadOld then os.remove(bakPath) end
-  return true, nil
-end
-
 local function setAboutStatus(aboutForm, msg, color)
   if aboutForm and aboutForm.lblUpdateStatus then
     aboutForm.lblUpdateStatus.Caption = msg
@@ -299,6 +261,7 @@ local function downloadAndInstall(repo, pendingList, aboutForm)
     local total       = #pendingList
     local staged      = {}
     local failures    = {}
+    local rollbackMessage = nil
 
     for idx, item in ipairs(pendingList) do
       synchronize(function()
@@ -348,23 +311,162 @@ local function downloadAndInstall(repo, pendingList, aboutForm)
 
     if failCount == 0 then
       for _, entry in ipairs(staged) do
-        local item = entry.item
-        local fullPath = emurpm.AUTORUN_DIR .. item.relPath:gsub("/", "\\")
-        local okWrite, wErr = writeFileAtomic(fullPath, entry.body)
-        if okWrite then
-          okCount = okCount + 1
-          if item.category == "core" or item.relPath == "emurpm.lua" or item.relPath == "emurpm/updater.lua" then
-            coreUpdated = true
+        local fullPath = emurpm.AUTORUN_DIR .. entry.item.relPath:gsub("/", "\\")
+        entry.fullPath = fullPath
+        entry.tmpPath = fullPath .. ".tmp"
+        entry.bakPath = fullPath .. ".bak"
+      end
+
+      local stage1Error = nil
+      for _, entry in ipairs(staged) do
+        local f, openErr = io.open(entry.tmpPath, "wb")
+        if not f then
+          stage1Error = entry.item.relPath .. ": cannot open temp file: " .. tostring(openErr)
+          break
+        end
+        entry.tmpCreated = true
+
+        local writeOk, writeResult, writeErr = pcall(f.write, f, entry.body)
+        local closeOk, closeResult, closeErr = pcall(f.close, f)
+        if not writeOk or not writeResult or not closeOk or not closeResult then
+          local reason = (not writeOk and writeResult)
+            or (not writeResult and writeErr)
+            or (not closeOk and closeResult)
+            or closeErr
+          stage1Error = entry.item.relPath .. ": temp write failed: " .. tostring(reason)
+          break
+        end
+      end
+
+      if stage1Error then
+        for _, entry in ipairs(staged) do
+          if entry.tmpCreated then
+            local removed, removeErr = os.remove(entry.tmpPath)
+            if not removed then
+              failures[#failures + 1] = entry.item.relPath .. ": temp cleanup failed: " .. tostring(removeErr)
+            end
           end
+        end
+        failCount = 1
+        failures[#failures + 1] = stage1Error
+        synchronize(function()
+          log("[EmuRPM Updater] " .. stage1Error)
+        end)
+      else
+        local committed = {}
+        local commitFailure = nil
+        local rbErr = 0
+
+        for _, entry in ipairs(staged) do
+          local hadOld = false
+          local oldFile = io.open(entry.fullPath, "rb")
+          if oldFile then
+            oldFile:close()
+            hadOld = true
+          end
+
+          if hadOld then
+            local oldBackup = io.open(entry.bakPath, "rb")
+            local hadBackup = oldBackup ~= nil
+            if oldBackup then oldBackup:close() end
+            local removedBackup, removeBackupErr = os.remove(entry.bakPath)
+            if hadBackup and not removedBackup then
+              commitFailure = entry.item.relPath .. ": stale backup cleanup failed: " .. tostring(removeBackupErr)
+              break
+            end
+            local movedOld, backupErr = os.rename(entry.fullPath, entry.bakPath)
+            if not movedOld then
+              commitFailure = entry.item.relPath .. ": backup rename failed: " .. tostring(backupErr)
+              break
+            end
+          end
+
+          local movedNew, moveErr = os.rename(entry.tmpPath, entry.fullPath)
+          if not movedNew then
+            commitFailure = entry.item.relPath .. ": replacement rename failed: " .. tostring(moveErr)
+            if hadOld then
+              local restored, restoreErr = os.rename(entry.bakPath, entry.fullPath)
+              if not restored then
+                rbErr = rbErr + 1
+                synchronize(function()
+                  log(string.format("[EmuRPM Updater] Failed to restore %s: %s", entry.item.relPath, tostring(restoreErr)))
+                end)
+              end
+            end
+            break
+          end
+          entry.tmpCreated = false
+
+          committed[#committed + 1] = {
+            fullPath = entry.fullPath,
+            bakPath = entry.bakPath,
+            hadOld = hadOld
+          }
+        end
+
+        if commitFailure then
+          for idx = #committed, 1, -1 do
+            local c = committed[idx]
+            local removed, removeErr = os.remove(c.fullPath)
+            if not removed then
+              rbErr = rbErr + 1
+              synchronize(function()
+                log(string.format("[EmuRPM Updater] Failed to remove committed file %s: %s", c.fullPath, tostring(removeErr)))
+              end)
+            end
+            if c.hadOld then
+              local restored, restoreErr = os.rename(c.bakPath, c.fullPath)
+              if not restored then
+                rbErr = rbErr + 1
+                synchronize(function()
+                  log(string.format("[EmuRPM Updater] Failed to restore backup %s: %s", c.fullPath, tostring(restoreErr)))
+                end)
+              end
+            end
+          end
+          for _, entry in ipairs(staged) do
+            if entry.tmpCreated then
+              local removed, removeErr = os.remove(entry.tmpPath)
+              if not removed then
+                rbErr = rbErr + 1
+                synchronize(function()
+                  log(string.format("[EmuRPM Updater] Failed to remove temp file %s: %s", entry.tmpPath, tostring(removeErr)))
+                end)
+              end
+              entry.tmpCreated = false
+            end
+          end
+
+          failCount = math.max(failCount, 1)
+          okCount = 0
+          failures[#failures + 1] = commitFailure
+          rollbackMessage = (rbErr == 0)
+            and TF("upd_rollback_done", "Write failed; all files were rolled back to previous versions.")
+            or TF("upd_rollback_warn", "Write failed and rollback had %d error(s). Please reinstall from Release ZIP.", rbErr)
           synchronize(function()
-            log(string.format("[EmuRPM Updater] Installed %s v%s (via %s)", item.relPath, item.remoteV, tostring(entry.srcTag)))
+            log(string.format("[EmuRPM Updater] %s (rollback errors: %d)", commitFailure, rbErr))
           end)
         else
-          failCount = failCount + 1
-          failures[#failures + 1] = item.relPath .. ": write failed: " .. tostring(wErr)
-          synchronize(function()
-            log(string.format("[EmuRPM Updater] Write error for %s: %s", item.relPath, tostring(wErr)))
-          end)
+          for idx, c in ipairs(committed) do
+            local entry = staged[idx]
+            if c.hadOld then
+              local removed, removeErr = os.remove(c.bakPath)
+              if not removed then
+                synchronize(function()
+                  log(string.format("[EmuRPM Updater] Could not remove backup %s: %s", c.bakPath, tostring(removeErr)))
+                end)
+              end
+            end
+
+            local item = entry.item
+            okCount = okCount + 1
+            if item.category == "core" or item.relPath == "emurpm.lua" or item.relPath == "emurpm/updater.lua" then
+              coreUpdated = true
+            end
+            synchronize(function()
+              log(string.format("[EmuRPM Updater] Installed %s v%s (via %s)", item.relPath, item.remoteV, tostring(entry.srcTag)))
+            end)
+          end
         end
       end
     end
@@ -390,8 +492,9 @@ local function downloadAndInstall(repo, pendingList, aboutForm)
         end
       else
         local reason = (#failures > 0) and ("\n\n" .. table.concat(failures, "\n")) or ""
-        local msg = TF("upd_partial_fail",
-          "Update aborted with %d error(s) (succeeded: %d). Check Debug Log for details.", failCount, okCount) .. reason
+        local msg = rollbackMessage or TF("upd_partial_fail",
+          "Update aborted with %d error(s) (succeeded: %d). Check Debug Log for details.", failCount, okCount)
+        msg = msg .. reason
         setAboutStatus(aboutForm, msg, 0x0000CC)
         if messageDialog then messageDialog(msg, mtWarning, mbOK) end
       end

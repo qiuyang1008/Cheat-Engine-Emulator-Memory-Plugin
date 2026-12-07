@@ -4,7 +4,7 @@ if not emurpm then return nil end
 local adapter = {
   id       = "melonds",
   name     = "melonDS",
-  version  = "2.0.0",
+  version  = "2.0.1",
   priority = 50
 }
 
@@ -312,17 +312,20 @@ local function scanMelonMemory(forceResync)
   end
 
   local emuRegions = {}
-  local modeLabel  = (foundRamSize == 0x1000000)
-    and TF("note_nds_main_16m", "DSi Main RAM 16MB (MainRAM)")
-    or  TF("note_nds_main_4m",  "NDS Main RAM 4MB (MainRAM)")
+  local modeNoteKey, modeNoteFallback = (foundRamSize == 0x1000000)
+    and "note_nds_main_16m" or "note_nds_main_4m",
+    (foundRamSize == 0x1000000) and "DSi Main RAM 16MB (MainRAM)" or "NDS Main RAM 4MB (MainRAM)"
+  local modeLabel = TF(modeNoteKey, modeNoteFallback)
   local dtcmVirt   = (foundRamSize == 0x1000000) and 0x0B000000 or 0x027E0000
 
   emuRegions[#emuRegions + 1] = {
-    note   = modeLabel,
-    base   = foundMainRam + MELON_OFF_MAIN_RAM,
-    addr   = 0x02000000,
-    size   = foundRamSize,
-    enable = true
+    note         = modeLabel,
+    noteKey      = modeNoteKey,
+    noteFallback = modeNoteFallback,
+    base         = foundMainRam + MELON_OFF_MAIN_RAM,
+    addr         = 0x02000000,
+    size         = foundRamSize,
+    enable       = true
   }
 
   local swramHost, arm7Host, dtcmHost = nil, nil, nil
@@ -332,35 +335,43 @@ local function scanMelonMemory(forceResync)
     dtcmHost  = foundMainRam + MELON_OFF_ARM9_DTCM
 
     emuRegions[#emuRegions + 1] = {
-      note   = TF("note_nds_swram", "NDS Shared WRAM 32KB (SharedWRAM)"),
-      base   = swramHost,
-      addr   = 0x03000000,
-      size   = 0x8000,
-      enable = false
+      note         = TF("note_nds_swram", "NDS Shared WRAM 32KB (SharedWRAM)"),
+      noteKey      = "note_nds_swram",
+      noteFallback = "NDS Shared WRAM 32KB (SharedWRAM)",
+      base         = swramHost,
+      addr         = 0x03000000,
+      size         = 0x8000,
+      enable       = false
     }
     emuRegions[#emuRegions + 1] = {
-      note   = TF("note_nds_arm7", "NDS ARM7 WRAM 64KB (ARM7WRAM)"),
-      base   = arm7Host,
-      addr   = 0x03800000,
-      size   = 0x10000,
-      enable = false
+      note         = TF("note_nds_arm7", "NDS ARM7 WRAM 64KB (ARM7WRAM)"),
+      noteKey      = "note_nds_arm7",
+      noteFallback = "NDS ARM7 WRAM 64KB (ARM7WRAM)",
+      base         = arm7Host,
+      addr         = 0x03800000,
+      size         = 0x10000,
+      enable       = false
     }
     emuRegions[#emuRegions + 1] = {
-      note   = TF("note_nds_dtcm", "NDS ARM9 DTCM 16KB (DTCM)"),
-      base   = dtcmHost,
-      addr   = dtcmVirt,
-      size   = 0x4000,
-      enable = false
+      note         = TF("note_nds_dtcm", "NDS ARM9 DTCM 16KB (DTCM)"),
+      noteKey      = "note_nds_dtcm",
+      noteFallback = "NDS ARM9 DTCM 16KB (DTCM)",
+      base         = dtcmHost,
+      addr         = dtcmVirt,
+      size         = 0x4000,
+      enable       = false
     }
   end
 
   if foundCartRom and foundCartRom ~= foundMainRam then
     emuRegions[#emuRegions + 1] = {
-      note   = TF("note_nds_rom", "NDS Cart ROM (CartROM)"),
-      base   = foundCartRom,
-      addr   = 0x08000000,
-      size   = foundRomSize,
-      enable = false
+      note         = TF("note_nds_rom", "NDS Cart ROM (CartROM)"),
+      noteKey      = "note_nds_rom",
+      noteFallback = "NDS Cart ROM (CartROM)",
+      base         = foundCartRom,
+      addr         = 0x08000000,
+      size         = foundRomSize,
+      enable       = false
     }
   end
 
@@ -501,7 +512,7 @@ function adapter.start()
       adapter.pause()
       return
     end
-    adapter.scanOnce(false)
+    pcall(adapter.scanOnce, false)
   end
 end
 

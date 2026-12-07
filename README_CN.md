@@ -133,6 +133,8 @@ EmuRPM 并非对所有模拟器使用同一种扫描特征，而是根据各模�
 2. 将解压得到的 `emurpm.lua` 和 `emurpm` 文件夹直接放入 `Cheat Engine/autorun/`。如果通过 `Code → Download ZIP` 下载，请将压缩包内 `autorun/` 文件夹中的内容复制到 `Cheat Engine/autorun/`。
 3. 重启 **Cheat Engine**，顶部菜单栏将出现 **`Emulator Memory`**。
 
+> v2.1.0 及更早版本因清单格式升级，请手动下载最新 Release ZIP 覆盖升级一次；升级至 v2.2+ 后即可正常使用内置 SHA-256 自动更新器。
+
 目录结构示例：
 
 ```text

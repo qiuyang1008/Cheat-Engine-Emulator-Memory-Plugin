@@ -133,6 +133,8 @@ For an unsupported process, select **Apply Emu Mapping [Manual Setup]** and crea
 2. Extract `emurpm.lua` and the `emurpm` folder directly into `Cheat Engine/autorun/`. If you use `Code → Download ZIP`, copy the contents of its `autorun/` folder into `Cheat Engine/autorun/`.
 3. Restart **Cheat Engine**. The **`Emulator Memory`** menu will appear in the top menu bar.
 
+> Users on v2.1.0 or earlier must manually download and overwrite with the latest Release ZIP once because the manifest format changed; after upgrading to v2.2+, the built-in SHA-256 updater works normally.
+
 Expected directory layout:
 
 ```text

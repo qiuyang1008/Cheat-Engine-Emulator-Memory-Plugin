@@ -10,7 +10,7 @@
 -- ============================================================================
 
 emurpm = emurpm or {}
-emurpm.VERSION = "2.2.1"
+emurpm.VERSION = "2.2.2"
 emurpm.META = {
   author = "Riki",
   github = "https://github.com/qiuyang1008/Cheat-Engine-Emulator-Memory-Plugin",
@@ -45,11 +45,12 @@ emurpm.lastOpenedPid       = getOpenedProcessID() or 0
 emurpm.pendingNativeCleanup = false
 emurpm.bypassDepth         = 0
 emurpm.ownedCustomTypes   = emurpm.ownedCustomTypes or {}
-emurpm.savedFastScanState = nil
+emurpm.savedFastScanState = emurpm.savedFastScanState
 emurpm.bypassOwnerTid     = nil
 emurpm.pausedForPreview    = false
 emurpm.hasUpdateAvailable  = false
 emurpm.updater             = nil
+emurpm.adapterNoteSpecs    = {}
 
 -- 语言包状态
 emurpm.langPacks           = {}
@@ -326,7 +327,7 @@ function emurpm.isValidPtr(addr, is64)
   if addr == nil then return false end
   if is64 == nil then is64 = targetIs64Bit() end
   if is64 then
-    return addr > 0x10000 and addr < 0x00007FFFFFFFFFFF
+    return addr > 0x10000 and addr < 0x00007FFFFFFF0000
   else
     return addr > 0x10000 and addr < 0x7FFF0000
   end
@@ -353,7 +354,7 @@ function emurpm.readU64FromBytes(b, idx)
 end
 
 function emurpm.regSym(name, addr)
-  if addr ~= nil and addr >= 0 and addr < 0x00007FFFFFFFFFFF then
+  if addr ~= nil and addr >= 0 and addr < 0x00007FFFFFFF0000 then
     pcall(registerSymbol, name, addr, true)
   else
     pcall(unregisterSymbol, name)
@@ -370,10 +371,15 @@ local function getCurrentThreadIdSafe()
   return nil
 end
 
+emurpm.mainTid = getCurrentThreadIdSafe()
+
 function emurpm.withNativeMemory(fn)
   -- Must be called from CE main thread
   local bypassAddr = getAddressSafe("EmuBypassTid", true)
   local tid = getCurrentThreadIdSafe()
+  if emurpm.mainTid and tid and tid ~= emurpm.mainTid then
+    error("[EmuRPM] withNativeMemory must only be called from CE main thread")
+  end
   if bypassAddr and bypassAddr ~= 0 and tid then
     local prevDepth = emurpm.bypassDepth or 0
     if prevDepth > 0 and emurpm.bypassOwnerTid ~= tid then
@@ -398,6 +404,7 @@ end
 
 -- 统一按 HARD_MAX_REGIONS (128) 清理全部 EmuRPM 全局传递变量
 function emurpm.clearEmuGlobals()
+  emurpm.adapterNoteSpecs = {}
   local hardMax = emurpm.HARD_MAX_REGIONS or 128
   for i = 1, hardMax do
     _G["EmuBase" .. i]   = nil
@@ -715,8 +722,10 @@ local function registerSingleCustomType(typeName)
   pcall(function()
     local ct = getCustomType and getCustomType(typeName) or nil
     if not ct and CustomTypeDefs[typeName] then
-      registerCustomTypeAutoAssembler(CustomTypeDefs[typeName])
-      local newCt = getCustomType and getCustomType(typeName) or nil
+      local newCt = registerCustomTypeAutoAssembler(CustomTypeDefs[typeName])
+      if not newCt and getCustomType then
+        newCt = getCustomType(typeName)
+      end
       if newCt then emurpm.ownedCustomTypes[typeName] = true end
     end
   end)
@@ -859,11 +868,20 @@ function emurpm.parseEmuValue(str, depth)
   end
 
   if str:match("^[%w%s%+%-%*/%%%(%)%.&|~<>]+$") then
-    local safeEnv = { math = math, tonumber = tonumber }
-    local fn = load("return " .. str, "=emurpm_expr", "t", safeEnv)
-    if fn then
-      local ok, val = pcall(fn)
-      if ok and type(val) == "number" then return val end
+    local stripped = str
+      :gsub("0[xX][0-9a-fA-F]+", "0")
+      :gsub("%d+%.?%d*[eE][%+%-]?%d+", "0")
+      :gsub("math%.([A-Za-z_][%w_]*)", function(k)
+        return (math[k] ~= nil) and "0" or "BAD"
+      end)
+      :gsub("%f[%w_]tonumber%f[^%w_]", "0")
+    if not stripped:match("[A-Za-z_]") then
+      local safeEnv = { math = math, tonumber = tonumber }
+      local fn = load("return " .. str, "=emurpm_expr", "t", safeEnv)
+      if fn then
+        local ok, val = pcall(fn)
+        if ok and type(val) == "number" then return val end
+      end
     end
   end
 
@@ -1162,6 +1180,7 @@ end
 
 -- 清空全部表单输入与预览（不改动 cbAutoActivate）
 function emurpm.clearAll()
+  emurpm.adapterNoteSpecs = {}
   emurpm.forcedPtrMode = nil
   if not frmEmuMemory then
     emurpm.MAX_REGIONS  = emurpm.DEFAULT_MAX_REGIONS
@@ -1264,8 +1283,25 @@ function emurpm.applyGlobals(regionCount, opts)
 end
 
 -- 供所有适配器调用的统一区域同步函数（支持 previewOnly=true 仅填表预览，供“自动寻址”按钮使用）
+function emurpm.refreshAdapterNotesForLang()
+  if not emurpm.adapterNoteSpecs then return end
+  local unpackFn = table.unpack or unpack
+  for slot, spec in pairs(emurpm.adapterNoteSpecs) do
+    if type(spec) == "table" and spec.key then
+      local args = spec.args
+      if type(args) == "table" and #args > 0 then
+        _G["EmuNote" .. slot] = emurpm.TF(spec.key, spec.fallback or "", unpackFn(args))
+      else
+        _G["EmuNote" .. slot] = emurpm.TF(spec.key, spec.fallback or "")
+      end
+    end
+  end
+end
+
 function emurpm.syncAdapterRegions(adapter, regionList, scanOpts, previewOnly)
   local hardMax = emurpm.HARD_MAX_REGIONS or 128
+  local unpackFn = table.unpack or unpack
+  local noteSpecs = {}
   emurpm.clearEmuGlobals()
 
   local opts = scanOpts or {}
@@ -1286,7 +1322,21 @@ function emurpm.syncAdapterRegions(adapter, regionList, scanOpts, previewOnly)
         _G["EmuBase" .. slot]   = r.base
         _G["EmuAddr" .. slot]   = r.addr or 0
         _G["EmuSize" .. slot]   = (r.size == nil) and 0 or r.size
-        _G["EmuNote" .. slot]   = r.note or ""
+        if type(r.noteKey) == "string" and r.noteKey ~= "" then
+          local fallback = r.noteFallback or r.note or ""
+          if type(r.noteArgs) == "table" and #r.noteArgs > 0 then
+            _G["EmuNote" .. slot] = emurpm.TF(r.noteKey, fallback, unpackFn(r.noteArgs))
+          else
+            _G["EmuNote" .. slot] = emurpm.TF(r.noteKey, fallback)
+          end
+          noteSpecs[slot] = {
+            key      = r.noteKey,
+            fallback = fallback,
+            args     = r.noteArgs
+          }
+        else
+          _G["EmuNote" .. slot] = r.note or ""
+        end
         _G["EmuEnable" .. slot] = (r.enable ~= false)
       end
     end
@@ -1294,10 +1344,12 @@ function emurpm.syncAdapterRegions(adapter, regionList, scanOpts, previewOnly)
 
   if previewOnly then
     emurpm.populateFormFromGlobals(slot, "adapter")
+    emurpm.adapterNoteSpecs = noteSpecs
     if emurpm.refreshResolvedLabels then emurpm.refreshResolvedLabels() end
     return slot
   else
     emurpm.applyGlobals(slot, { fromAdapter = adapter })
+    emurpm.adapterNoteSpecs = noteSpecs
     return slot
   end
 end
@@ -3547,6 +3599,7 @@ function emurpm.resumePreviewPausedAdapter()
   if emurpm.pausedForPreview and emurpm.activeAdapter
      and (emurpm.runMode == "adapter_active" or emurpm.runMode == "adapter_wait") then
     emurpm.pausedForPreview = false
+    emurpm.log(emurpm.TF("log_adapter_resumed", "[EmuRPM] Resumed background watcher: %s", emurpm.activeAdapter.name))
     emurpm.startAdapter(emurpm.activeAdapter)
   else
     emurpm.pausedForPreview = false
@@ -3723,6 +3776,7 @@ end
 function emurpm.onProcessChanged()
   emurpm.pausedForPreview = false
   local needCleanup = emurpm.isActive or emurpm.pendingNativeCleanup
+                   or (emurpm.savedFastScanState ~= nil)
                    or (emurpm.fastScanGuardTimer and emurpm.fastScanGuardTimer.Enabled)
   emurpm.emergencyUnhook()
   emurpm.pendingNativeCleanup = false
@@ -3781,8 +3835,7 @@ emurpm.attachDeferTimer.OnTimer = function(timer)
   emurpm.onProcessChanged()
 end
 
-if emurpm.OldOnOpenProcess ~= nil and emurpm.hookedOnOpenProcess
-   and onOpenProcess == emurpm.OnOpenProcessHook then
+if emurpm.hookedOnOpenProcess and onOpenProcess == emurpm.OnOpenProcessHook then
   onOpenProcess = emurpm.OldOnOpenProcess
 end
 emurpm.OldOnOpenProcess = nil
@@ -3797,8 +3850,7 @@ end
 emurpm.OnOpenProcessHook = onOpenProcess
 emurpm.hookedOnOpenProcess = true
 
-if emurpm.OldOnProcessOpened ~= nil and emurpm.hookedOnProcessOpened
-   and MainFormRef.OnProcessOpened == emurpm.OnProcessOpened then
+if emurpm.hookedOnProcessOpened and MainFormRef.OnProcessOpened == emurpm.OnProcessOpened then
   MainFormRef.OnProcessOpened = emurpm.OldOnProcessOpened
 end
 emurpm.OldOnProcessOpened = nil
@@ -4028,6 +4080,7 @@ end
 
 -- 动态刷新全部界面语言（菜单、配置窗、关于窗即时切换无需重启 CE）
 function emurpm.applyUITranslations()
+  emurpm.refreshAdapterNotesForLang()
   if frmEmuMemory then
     if emurpm.MAX_REGIONS > emurpm.VISIBLE_ROWS then
       frmEmuMemory.Caption = emurpm.T("form_title_n", emurpm.MAX_REGIONS)

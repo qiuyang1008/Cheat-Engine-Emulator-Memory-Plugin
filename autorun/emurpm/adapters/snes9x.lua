@@ -4,7 +4,7 @@ if not emurpm then return nil end
 local adapter = {
   id       = "snes9x",
   name     = "Snes9x",
-  version  = "2.0.0",
+  version  = "2.0.1",
   priority = 50
 }
 
@@ -483,17 +483,22 @@ local function scanSnes9xMemory(forceResync)
 
   local emuRegions = {}
   emuRegions[#emuRegions + 1] = {
-    note   = TF("note_snes_wram", "SNES WRAM 128KB (SnesWRAM)"),
-    base   = wramPtr,
-    addr   = 0x7E0000,
-    size   = 0x20000,
-    enable = true
+    note         = TF("note_snes_wram", "SNES WRAM 128KB (SnesWRAM)"),
+    noteKey      = "note_snes_wram",
+    noteFallback = "SNES WRAM 128KB (SnesWRAM)",
+    base         = wramPtr,
+    addr         = 0x7E0000,
+    size         = 0x20000,
+    enable       = true
   }
 
   if isValidPtr(sramPtr) and effSramSize > 0 then
     if isSA1 then
       emuRegions[#emuRegions + 1] = {
         note   = TF("note_snes_bwram_kb", "SA-1 BW-RAM %dKB (SnesBWRAM)", effSramSize // 1024),
+        noteKey      = "note_snes_bwram_kb",
+        noteFallback = "SA-1 BW-RAM %dKB (SnesBWRAM)",
+        noteArgs     = { effSramSize // 1024 },
         base   = sramPtr,
         addr   = 0x400000,
         size   = effSramSize,
@@ -502,6 +507,9 @@ local function scanSnes9xMemory(forceResync)
     elseif isSuperFX then
       emuRegions[#emuRegions + 1] = {
         note   = TF("note_snes_fxram_kb", "SuperFX RAM %dKB (SnesFxRAM)", effSramSize // 1024),
+        noteKey      = "note_snes_fxram_kb",
+        noteFallback = "SuperFX RAM %dKB (SnesFxRAM)",
+        noteArgs     = { effSramSize // 1024 },
         base   = sramPtr,
         addr   = 0x700000,
         size   = effSramSize,
@@ -510,6 +518,9 @@ local function scanSnes9xMemory(forceResync)
     else
       emuRegions[#emuRegions + 1] = {
         note   = TF("note_snes_sram_kb", "SNES Save RAM %dKB (SnesSRAM)", effSramSize // 1024),
+        noteKey      = "note_snes_sram_kb",
+        noteFallback = "SNES Save RAM %dKB (SnesSRAM)",
+        noteArgs     = { effSramSize // 1024 },
         base   = sramPtr,
         addr   = 0x700000,
         size   = effSramSize,
@@ -520,29 +531,36 @@ local function scanSnes9xMemory(forceResync)
 
   if isCX4 and isValidPtr(c4RamPtr) then
     emuRegions[#emuRegions + 1] = {
-      note   = TF("note_snes_cx4", "CX4 Coproc RAM 8KB (SnesCoprocRAM)"),
-      base   = c4RamPtr,
-      addr   = 0x400000,
-      size   = 0x2000,
-      enable = false
+      note         = TF("note_snes_cx4", "CX4 Coproc RAM 8KB (SnesCoprocRAM)"),
+      noteKey      = "note_snes_cx4",
+      noteFallback = "CX4 Coproc RAM 8KB (SnesCoprocRAM)",
+      base         = c4RamPtr,
+      addr         = 0x400000,
+      size         = 0x2000,
+      enable       = false
     }
   elseif isOBC1 and isValidPtr(obc1RamPtr) then
     emuRegions[#emuRegions + 1] = {
-      note   = TF("note_snes_obc1", "OBC1 Coproc RAM 8KB (SnesCoprocRAM)"),
-      base   = obc1RamPtr,
-      addr   = 0x400000,
-      size   = 0x2000,
-      enable = false
+      note         = TF("note_snes_obc1", "OBC1 Coproc RAM 8KB (SnesCoprocRAM)"),
+      noteKey      = "note_snes_obc1",
+      noteFallback = "OBC1 Coproc RAM 8KB (SnesCoprocRAM)",
+      base         = obc1RamPtr,
+      addr         = 0x400000,
+      size         = 0x2000,
+      enable       = false
     }
   end
 
   if isValidPtr(romPtr) and romSize > 0 then
     emuRegions[#emuRegions + 1] = {
-      note   = TF("note_snes_rom_kb", "SNES ROM %dKB (SnesROM)", romSize // 1024),
-      base   = romPtr,
-      addr   = 0x800000,
-      size   = romSize,
-      enable = false
+      note         = TF("note_snes_rom_kb", "SNES ROM %dKB (SnesROM)", romSize // 1024),
+      noteKey      = "note_snes_rom_kb",
+      noteFallback = "SNES ROM %dKB (SnesROM)",
+      noteArgs     = { romSize // 1024 },
+      base         = romPtr,
+      addr         = 0x800000,
+      size         = romSize,
+      enable       = false
     }
   end
 
@@ -713,7 +731,7 @@ function adapter.start()
       adapter.pause()
       return
     end
-    adapter.scanOnce(false)
+    pcall(adapter.scanOnce, false)
   end
 end
 

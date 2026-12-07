@@ -4,7 +4,7 @@
 return {
   code        = "en",
   name        = "English",
-  version     = "1.0.0",
+  version     = "1.1.0",
   winLangIds  = { 0x09 }, -- LANG_ENGLISH
   ceFolderPat = { "en_", "en-", "english" },
   strings     = {
@@ -97,6 +97,8 @@ return {
     upd_done_hot              = "Updated %d file(s) successfully! Plugins and language packs have been hot-reloaded.",
     upd_done_restart          = "Updated %d file(s) successfully! Core engine was updated — please restart Cheat Engine.",
     upd_partial_fail          = "Update finished with %d error(s) (succeeded: %d). Check Debug Log for details.",
+    upd_rollback_done         = "Write failed; all files were rolled back to previous versions.",
+    upd_rollback_warn         = "Write failed and rollback had %d error(s). Please reinstall from Release ZIP.",
     upd_busy                  = "An update check is already in progress...",
 
     -- Core Console Logs
@@ -112,6 +114,7 @@ return {
     log_adapter_closed        = "[%s] Game closed or unloaded; cleared symbols and restored native CE mode.",
     log_adapter_error         = "[%s] Scan error: %s",
     log_adapter_require_64    = "[%s] Please attach to a 64-bit emulator process!",
+    log_adapter_resumed       = "[EmuRPM] Resumed background watcher: %s",
     log_syncing               = "  └─ Syncing %d mapped regions to EmuRPM (%d enabled by default)...",
 
     -- Switch (Eden / Ryubing)

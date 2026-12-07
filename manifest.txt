@@ -2,14 +2,14 @@
 # Format: relative_path_under_autorun|version|category|sha256
 # Categories: core | lang | adapter
 
-emurpm.lua|2.2.1|core|225b4c74f9c4681f932588173ba9b9cf3b6d74f75d65fba107ca2ef56c356c3b
-emurpm/updater.lua|1.1.1|core|f2ca268bd874f5e583ad5223f555b3bad49cfe8272812deceb6d54c176972d08
-emurpm/lang/en.lua|1.0.0|lang|ba4fe321f04e5b5c9844d27e0ab3ee4708cddf42548ffe13602f77369b4dcf30
-emurpm/lang/zh_cn.lua|1.0.0|lang|7ef4412c0d7978b834b7bcbf656eaeac4a5700e96a07dc0907d2a366266d4659
-emurpm/adapters/azahar.lua|2.0.0|adapter|2c6e8fad3d4846551615df7e0ccd96bbef892903b2845de003ac1f9988564b7a
-emurpm/adapters/eden.lua|2.0.1|adapter|3c45b87ec0fd7d418f8eaddc154f68a64a7e52cf7a631d908ced03c2bda1b344
-emurpm/adapters/melonds.lua|2.0.0|adapter|ebddc8a2a07b3c940476df895309f9cc1269373d25dfcd80fd365a36dca8dbbd
-emurpm/adapters/mesen.lua|2.0.1|adapter|6169d685ce6bdd5ff6c911fe9e8215c59716e72791e135061d201c3df96a4126
-emurpm/adapters/ppsspp.lua|2.0.0|adapter|3aa0fe116e44dd892ea5ae90cc3d83b80876f20f1439c331554703b8afc505bf
-emurpm/adapters/ryubing.lua|2.0.0|adapter|bf857aa75f274b766afb9a1f7e08dea8bb1dfc56ef978033d89c86c18e002105
-emurpm/adapters/snes9x.lua|2.0.0|adapter|a7fed9bba4e1b75dec2c9d9f8393b68b2ca56c83215e7fd515c89d752dbcb21c
+emurpm.lua|2.2.2|core|f1a7564bc55c1ca06f9d6b922b57095b1cef56601345a29f29ccc5323a8d81e2
+emurpm/updater.lua|1.1.2|core|4d85a3a5f0fff55251529916eb37a7685a64e95dd4218cc31548ccd1c6d9428e
+emurpm/lang/en.lua|1.1.0|lang|48dbc8937bb1056118ae70ab5b9f11f3f43335f2eab7cd8fb6502c429fa44d11
+emurpm/lang/zh_cn.lua|1.1.0|lang|f51885843ddb127d466af0a964e324f6c85259f78697b968a14b585c1ad1e0fd
+emurpm/adapters/azahar.lua|2.0.1|adapter|f94f43332df7220bfa1d8a66fd67f2fd4b8bfaabe49f58a0605b18852b969ec6
+emurpm/adapters/eden.lua|2.0.2|adapter|59f60de2568363c7dcfd3702fd234aaf0f6c03d7151d0fca92b8ec439e654e15
+emurpm/adapters/melonds.lua|2.0.1|adapter|e40f1bcdc4b444f0d33424093716f32799282a0e563b6b900b60bc6d0a39df05
+emurpm/adapters/mesen.lua|2.0.2|adapter|9effa80c8cb172fba433f94e2d8fae626557af811502c07361bff1b1a976dc71
+emurpm/adapters/ppsspp.lua|2.0.1|adapter|ab0b4696b727dcb714e2f1d5f6b7517b55accaa2417612b6acdf86831e01bce9
+emurpm/adapters/ryubing.lua|2.0.1|adapter|c833950cc6d59c6572d8005e3a74c8b46940fd74e2708a3210a4c0b8a4b18708
+emurpm/adapters/snes9x.lua|2.0.1|adapter|b3e43880b55a03029a3a62ec82113fae6f63f7fa8a3c71cd9757d52fba3183f6

@@ -4,7 +4,7 @@ if not emurpm then return nil end
 local adapter = {
   id       = "ppsspp",
   name     = "PPSSPP",
-  version  = "2.0.0",
+  version  = "2.0.1",
   priority = 50
 }
 
@@ -291,25 +291,32 @@ local function scanPpssppMemory(forceResync)
   local userMb     = arenaInfo.userRamSize // 0x100000
 
   emuRegions[#emuRegions + 1] = {
-    note   = TF("note_psp_user", "PSP User RAM %dMB (UserRAM)", userMb),
-    base   = arenaInfo.uramHost,
-    addr   = PSP_VIRT_USER_RAM,
-    size   = arenaInfo.userRamSize,
-    enable = true
+    note         = TF("note_psp_user", "PSP User RAM %dMB (UserRAM)", userMb),
+    noteKey      = "note_psp_user",
+    noteFallback = "PSP User RAM %dMB (UserRAM)",
+    noteArgs     = { userMb },
+    base         = arenaInfo.uramHost,
+    addr         = PSP_VIRT_USER_RAM,
+    size         = arenaInfo.userRamSize,
+    enable       = true
   }
   emuRegions[#emuRegions + 1] = {
-    note   = TF("note_psp_kernel", "PSP Kernel RAM 8MB (KernelRAM)"),
-    base   = arenaInfo.kramHost,
-    addr   = PSP_VIRT_KERNEL_RAM,
-    size   = PSP_SIZE_KERNEL_RAM,
-    enable = false
+    note         = TF("note_psp_kernel", "PSP Kernel RAM 8MB (KernelRAM)"),
+    noteKey      = "note_psp_kernel",
+    noteFallback = "PSP Kernel RAM 8MB (KernelRAM)",
+    base         = arenaInfo.kramHost,
+    addr         = PSP_VIRT_KERNEL_RAM,
+    size         = PSP_SIZE_KERNEL_RAM,
+    enable       = false
   }
   emuRegions[#emuRegions + 1] = {
-    note   = TF("note_psp_scratch", "PSP Scratchpad 16KB (Scratchpad)"),
-    base   = arenaInfo.scratchHost,
-    addr   = PSP_VIRT_SCRATCHPAD,
-    size   = PSP_SIZE_SCRATCHPAD,
-    enable = false
+    note         = TF("note_psp_scratch", "PSP Scratchpad 16KB (Scratchpad)"),
+    noteKey      = "note_psp_scratch",
+    noteFallback = "PSP Scratchpad 16KB (Scratchpad)",
+    base         = arenaInfo.scratchHost,
+    addr         = PSP_VIRT_SCRATCHPAD,
+    size         = PSP_SIZE_SCRATCHPAD,
+    enable       = false
   }
 
   clearSyms()
@@ -429,7 +436,7 @@ function adapter.start()
       adapter.pause()
       return
     end
-    adapter.scanOnce(false)
+    pcall(adapter.scanOnce, false)
   end
 end
 

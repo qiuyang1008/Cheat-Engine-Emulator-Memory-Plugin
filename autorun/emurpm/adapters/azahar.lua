@@ -4,7 +4,7 @@ if not emurpm then return nil end
 local adapter = {
   id       = "azahar",
   name     = "Azahar",
-  version  = "2.0.0",
+  version  = "2.0.1",
   priority = 50
 }
 
@@ -403,47 +403,51 @@ local function scanAzaharMemory(forceResync)
   local hardMaxRegions = emurpm.HARD_MAX_REGIONS or 128
   local emuRegions     = {}
 
-  local function pushRegion(note, hostBase, virtAddr, size, enable)
+  local unpackFn = table.unpack or unpack
+  local function pushRegion(noteKey, noteFallback, noteArgs, hostBase, virtAddr, size, enable)
     if #emuRegions < hardMaxRegions then
       emuRegions[#emuRegions + 1] = {
-        note   = note,
-        base   = hostBase,
-        addr   = virtAddr,
-        size   = size,
-        enable = (enable ~= false)
+        note         = TF(noteKey, noteFallback, unpackFn(noteArgs or {})),
+        noteKey      = noteKey,
+        noteFallback = noteFallback,
+        noteArgs     = noteArgs,
+        base         = hostBase,
+        addr         = virtAddr,
+        size         = size,
+        enable       = (enable ~= false)
       }
     end
   end
 
   if #codeSegs == 1 then
-    pushRegion(TF("note_ctr_code", "3DS Code (CtrCode)"), codeSegs[1].hostBase, codeSegs[1].virtAddr, codeSegs[1].size, true)
+    pushRegion("note_ctr_code", "3DS Code (CtrCode)", nil, codeSegs[1].hostBase, codeSegs[1].virtAddr, codeSegs[1].size, true)
   else
     for idx, seg in ipairs(codeSegs) do
       local sym = (idx == 1) and "CtrCode" or ("CtrCode" .. idx)
-      pushRegion(TF("note_ctr_code_n", "3DS Code %d (%s)", idx, sym), seg.hostBase, seg.virtAddr, seg.size, true)
+      pushRegion("note_ctr_code_n", "3DS Code %d (%s)", { idx, sym }, seg.hostBase, seg.virtAddr, seg.size, true)
     end
   end
 
   if #heapSegs == 1 then
-    pushRegion(TF("note_ctr_heap", "3DS Heap (CtrHeap)"), heapSegs[1].hostBase, heapSegs[1].virtAddr, heapSegs[1].size, true)
+    pushRegion("note_ctr_heap", "3DS Heap (CtrHeap)", nil, heapSegs[1].hostBase, heapSegs[1].virtAddr, heapSegs[1].size, true)
   else
     for idx, seg in ipairs(heapSegs) do
       local sym = (idx == 1) and "CtrHeap" or ("CtrHeap" .. idx)
-      pushRegion(TF("note_ctr_heap_n", "3DS Heap %d (%s)", idx, sym), seg.hostBase, seg.virtAddr, seg.size, true)
+      pushRegion("note_ctr_heap_n", "3DS Heap %d (%s)", { idx, sym }, seg.hostBase, seg.virtAddr, seg.size, true)
     end
   end
 
   if #linearSegs == 1 then
-    pushRegion(TF("note_ctr_linear", "3DS LinearHeap (CtrLinear)"), linearSegs[1].hostBase, linearSegs[1].virtAddr, linearSegs[1].size, true)
+    pushRegion("note_ctr_linear", "3DS LinearHeap (CtrLinear)", nil, linearSegs[1].hostBase, linearSegs[1].virtAddr, linearSegs[1].size, true)
   else
     for idx, seg in ipairs(linearSegs) do
       local sym = (idx == 1) and "CtrLinear" or ("CtrLinear" .. idx)
-      pushRegion(TF("note_ctr_linear_n", "3DS LinearHeap %d (%s)", idx, sym), seg.hostBase, seg.virtAddr, seg.size, true)
+      pushRegion("note_ctr_linear_n", "3DS LinearHeap %d (%s)", { idx, sym }, seg.hostBase, seg.virtAddr, seg.size, true)
     end
   end
 
   for idx, seg in ipairs(croSegs) do
-    pushRegion(TF("note_ctr_cro_n", "3DS Module %d (CtrCRO%d)", idx, idx), seg.hostBase, seg.virtAddr, seg.size, false)
+    pushRegion("note_ctr_cro_n", "3DS Module %d (CtrCRO%d)", { idx, idx }, seg.hostBase, seg.virtAddr, seg.size, false)
   end
 
   local sigParts = { string.format("PT:%X|E:%X", ptBase, codeEntry) }
@@ -640,7 +644,7 @@ function adapter.start()
       adapter.pause()
       return
     end
-    adapter.scanOnce(false)
+    pcall(adapter.scanOnce, false)
   end
 end
 

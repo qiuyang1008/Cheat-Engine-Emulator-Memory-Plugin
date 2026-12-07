@@ -2,8 +2,11 @@ name: Auto Build & Publish Release
 
 on:
   push:
-    tags:
-      - 'v*'
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -15,12 +18,17 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Verify manifest & package Release ZIP
+      - name: Verify manifest and Lua syntax
         shell: bash
         run: |
           set -euo pipefail
-          TAG="${GITHUB_REF_NAME}"
-          ZIP_NAME="Cheat-Engine-Emulator-Memory-Plugin-${TAG}.zip"
+          sudo apt-get update
+          sudo apt-get install -y lua5.3
+
+          echo "Checking Lua syntax..."
+          while IFS= read -r -d '' f; do
+            luac5.3 -p "$f"
+          done < <(find autorun -type f -name '*.lua' -print0)
 
           echo "Checking manifest.txt entries (existence, version & LF SHA-256)..."
           while IFS='|' read -r rel_path ver cat expected_sha; do
@@ -42,7 +50,7 @@ jobs:
             fi
 
             if [[ -n "$expected_sha" ]]; then
-              actual_sha="$(tr -d '\r' < "$target" | sha256sum | awk '{print $1}')"
+              actual_sha="$(sed 's/\r$//' "$target" | sha256sum | awk '{print $1}')"
               if [[ "$actual_sha" != "$expected_sha" ]]; then
                 echo "::error::SHA-256 mismatch for $target (manifest=$expected_sha, actual=$actual_sha)"
                 exit 1
@@ -55,14 +63,23 @@ jobs:
             exit 1
           fi
 
-          # 打包发布 ZIP（解压直接为 emurpm.lua + emurpm/，与 README 安装说明严格一致）
+      - name: Package Release ZIP
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG="${GITHUB_REF_NAME}"
+          ZIP_NAME="Cheat-Engine-Emulator-Memory-Plugin-${TAG}.zip"
           (cd autorun && zip -r "../${ZIP_NAME}" emurpm.lua emurpm -x "*.bak" "*.tmp" "**/.DS_Store")
           ls -lh "${ZIP_NAME}"
           echo "ZIP_NAME=${ZIP_NAME}" >> "$GITHUB_ENV"
 
       - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
           name: "${{ github.ref_name }}"
           generate_release_notes: true
+          body: |
+            > **Upgrade Note**: Users on v2.1.0 or earlier must manually download and overwrite with this Release ZIP once (v2.2.0+ upgraded manifest.txt to a 4-column SHA-256 format).
           files: "${{ env.ZIP_NAME }}"

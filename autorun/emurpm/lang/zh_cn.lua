@@ -4,7 +4,7 @@
 return {
   code        = "zh_cn",
   name        = "简体中文",
-  version     = "1.0.0",
+  version     = "1.1.0",
   winLangIds  = { 0x04 }, -- LANG_CHINESE
   ceFolderPat = { "zh", "cn", "chinese" },
   strings     = {
@@ -96,7 +96,9 @@ return {
     upd_confirm_prompt        = "发现 %d 项可更新/新增文件：\n\n%s\n\n是否立即下载并安装？",
     upd_done_hot              = "已成功更新 %d 个文件！模拟器插件与语言包已热重载生效，无需重启 CE。",
     upd_done_restart          = "已成功更新 %d 个文件！核心引擎已更新，请重启 Cheat Engine 使新版本生效。",
-    upd_partial_fail          = "更新完成，成功 %d 个，失败 %d 个（开启调试日志可查看详情）。",
+    upd_partial_fail          = "更新完成，失败 %d 个（成功 %d 个，开启调试日志可查看详情）。",
+    upd_rollback_done         = "写入失败，已将所有文件安全回滚至更新前版本。",
+    upd_rollback_warn         = "写入失败且回滚时出现 %d 个错误，请从 Release ZIP 手动覆盖重装。",
     upd_busy                  = "正在检查或下载更新中，请稍候...",
 
     -- 核心日志
@@ -112,6 +114,7 @@ return {
     log_adapter_closed        = "[%s] 检测到游戏已关闭或卸载，已清理符号并恢复 CE 原生模式。",
     log_adapter_error         = "[%s] 扫描异常: %s",
     log_adapter_require_64    = "[%s] 请附加到 64 位模拟器进程！",
+    log_adapter_resumed       = "[EmuRPM] 已恢复适配器后台监听：%s",
     log_syncing               = "  └─ 正在同步 %d 个映射区域到 EmuRPM (默认勾选激活 %d 个)...",
 
     -- Switch (Eden / Ryubing)

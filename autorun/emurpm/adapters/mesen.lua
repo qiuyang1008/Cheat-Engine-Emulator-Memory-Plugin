@@ -4,7 +4,7 @@ if not emurpm then return nil end
 local adapter = {
   id       = "mesen",
   name     = "Mesen",
-  version  = "2.0.1",
+  version  = "2.0.2",
   priority = 50
 }
 
@@ -254,6 +254,12 @@ local function scanMesenTables(forceResync)
   local romPtr          = nil
   local vramPtr         = nil
   local emuRegions      = {}
+  local function pushRegion(noteKey, noteFallback, base, addr, size, enable)
+    emuRegions[#emuRegions + 1] = {
+      note = TF(noteKey, noteFallback), noteKey = noteKey, noteFallback = noteFallback,
+      base = base, addr = addr, size = size, enable = enable
+    }
+  end
 
   -- [通道 1] SFC / SNES (+ SA-1 / SuperFX / DSP / CX4 / SGB)
   for s = 10, 20 do
@@ -299,19 +305,19 @@ local function scanMesenTables(forceResync)
       regHostSym("SnesCGRAM", snesCg)
       regHostSym("SpcRAM",    spcRam)
 
-      emuRegions[#emuRegions + 1] = { note = TF("note_snes_wram", "SNES WRAM 128KB (SnesWRAM)"), base = snesWram, addr = 0x7E0000, size = wSize, enable = true }
+      pushRegion("note_snes_wram", "SNES WRAM 128KB (SnesWRAM)", snesWram, 0x7E0000, wSize, true)
       detectedConsole = "SFC / SNES"
 
       if isSA1 then
         detectedConsole = "SFC / SNES (SA-1)"
         if snesSram and sSize > 0 then
           regHostSym("SnesBWRAM", snesSram)
-          emuRegions[#emuRegions + 1] = { note = TF("note_snes_bwram", "SA-1 BW-RAM (SnesBWRAM)"), base = snesSram, addr = 0x400000, size = sSize, enable = true }
+          pushRegion("note_snes_bwram", "SA-1 BW-RAM (SnesBWRAM)", snesSram, 0x400000, sSize, true)
         end
         for _, c in ipairs(coSlots) do
           if c.size == 0x800 then
             regHostSym("SnesCoprocRAM", c.ptr)
-            emuRegions[#emuRegions + 1] = { note = TF("note_snes_sa1_iram", "SA-1 I-RAM (CoprocRAM)"), base = c.ptr, addr = 0x3000, size = c.size, enable = false }
+            pushRegion("note_snes_sa1_iram", "SA-1 I-RAM (CoprocRAM)", c.ptr, 0x3000, c.size, false)
             break
           end
         end
@@ -330,11 +336,11 @@ local function scanMesenTables(forceResync)
         if fxPtr and fxSize > 0 then
           regHostSym("SnesFxRAM", fxPtr)
           regHostSym("SnesCoprocRAM", fxPtr)
-          emuRegions[#emuRegions + 1] = { note = TF("note_snes_fxram", "SuperFX RAM (SnesFxRAM)"), base = fxPtr, addr = 0x700000, size = fxSize, enable = true }
+          pushRegion("note_snes_fxram", "SuperFX RAM (SnesFxRAM)", fxPtr, 0x700000, fxSize, true)
         end
       else
         if snesSram and sSize > 0 then
-          emuRegions[#emuRegions + 1] = { note = TF("note_snes_sram", "SNES Save RAM (SnesSRAM)"), base = snesSram, addr = 0x700000, size = sSize, enable = false }
+          pushRegion("note_snes_sram", "SNES Save RAM (SnesSRAM)", snesSram, 0x700000, sSize, false)
         end
         local chosenCo = nil
         if #coSlots >= 3 and (coSlots[1].size == 0x1800 or coSlots[1].size == 0x2000) and coSlots[2].size == 0x800 then
@@ -344,12 +350,12 @@ local function scanMesenTables(forceResync)
         end
         if chosenCo then
           regHostSym("SnesCoprocRAM", chosenCo.ptr)
-          emuRegions[#emuRegions + 1] = { note = TF("note_snes_coproc", "SNES Coproc RAM (CoprocRAM)"), base = chosenCo.ptr, addr = 0x400000, size = chosenCo.size, enable = false }
+          pushRegion("note_snes_coproc", "SNES Coproc RAM (CoprocRAM)", chosenCo.ptr, 0x400000, chosenCo.size, false)
         end
       end
 
       if snesRom and rSize > 0 then
-        emuRegions[#emuRegions + 1] = { note = TF("note_snes_rom", "SNES ROM (SnesROM)"), base = snesRom, addr = 0x800000, size = rSize, enable = false }
+        pushRegion("note_snes_rom", "SNES ROM (SnesROM)", snesRom, 0x800000, rSize, false)
       end
 
       scanProfile  = ConsoleScanProfiles.SNES
@@ -365,14 +371,14 @@ local function scanMesenTables(forceResync)
         regHostSym("GbSRAM", sgbSram)
         regHostSym("GbHRAM", sgbHram)
         detectedConsole = "SFC + Super Game Boy"
-        emuRegions[#emuRegions + 1] = { note = TF("note_sgb_wram", "SGB Main RAM (GbWRAM)"), base = sgbWram, addr = 0xC000, size = sgbWSize, enable = true }
+        pushRegion("note_sgb_wram", "SGB Main RAM (GbWRAM)", sgbWram, 0xC000, sgbWSize, true)
         if sgbHram and sgbHSize > 0 then
           local sgbHramAddr = (0xC000 + sgbWSize <= 0xFF80) and 0xFF80 or 0x1FF80
-          emuRegions[#emuRegions + 1] = { note = TF("note_sgb_hram", "SGB High RAM (GbHRAM)"), base = sgbHram, addr = sgbHramAddr, size = sgbHSize, enable = true }
+          pushRegion("note_sgb_hram", "SGB High RAM (GbHRAM)", sgbHram, sgbHramAddr, sgbHSize, true)
         end
         if sgbSram and sgbSSize > 0 then
           local sgbSramAddr = (0xA000 + sgbSSize <= 0xC000) and 0xA000 or 0x20000
-          emuRegions[#emuRegions + 1] = { note = TF("note_sgb_sram", "SGB Save RAM (GbSRAM)"), base = sgbSram, addr = sgbSramAddr, size = sgbSSize, enable = false }
+          pushRegion("note_sgb_sram", "SGB Save RAM (GbSRAM)", sgbSram, sgbSramAddr, sgbSSize, false)
         end
       end
       break
@@ -410,13 +416,13 @@ local function scanMesenTables(forceResync)
         regHostSym("GbaOAM",   gbaOam)
         regHostSym("GbaPAL",   gbaPal)
 
-        emuRegions[#emuRegions + 1] = { note = TF("note_gba_ewram", "GBA External WRAM (GbaEWRAM)"), base = pEwram, addr = 0x02000000, size = szEwram, enable = true }
-        emuRegions[#emuRegions + 1] = { note = TF("note_gba_iwram", "GBA Internal WRAM (GbaIWRAM)"), base = pIwram, addr = 0x03000000, size = szIwram, enable = true }
+        pushRegion("note_gba_ewram", "GBA External WRAM (GbaEWRAM)", pEwram, 0x02000000, szEwram, true)
+        pushRegion("note_gba_iwram", "GBA Internal WRAM (GbaIWRAM)", pIwram, 0x03000000, szIwram, true)
         if gbaSram and szSram > 0 then
-          emuRegions[#emuRegions + 1] = { note = TF("note_gba_sram", "GBA Save RAM (GbaSRAM)"), base = gbaSram, addr = 0x0E000000, size = szSram, enable = false }
+          pushRegion("note_gba_sram", "GBA Save RAM (GbaSRAM)", gbaSram, 0x0E000000, szSram, false)
         end
         if gbaRom and szRom > 0 then
-          emuRegions[#emuRegions + 1] = { note = TF("note_gba_rom", "GBA ROM (GbaROM)"), base = gbaRom, addr = 0x08000000, size = szRom, enable = false }
+          pushRegion("note_gba_rom", "GBA ROM (GbaROM)", gbaRom, 0x08000000, szRom, false)
         end
 
         detectedConsole = "GBA (Game Boy Advance)"
@@ -461,23 +467,23 @@ local function scanMesenTables(forceResync)
           regHostSym("NesPAL",  nesPal)
           regHostSym("NesCHR",  nesChr)
 
-          emuRegions[#emuRegions + 1] = { note = TF("note_nes_ram", "NES Internal RAM (NesRAM)"), base = pRam, addr = 0x0000, size = szRam, enable = true }
+          pushRegion("note_nes_ram", "NES Internal RAM (NesRAM)", pRam, 0x0000, szRam, true)
 
           local nesRomAddr = 0x8000
           if hasSram and hasDistinctWram then
-            emuRegions[#emuRegions + 1] = { note = TF("note_nes_sram", "NES Save RAM (NesSRAM)"), base = nesSram, addr = 0x6000, size = szS, enable = true }
+            pushRegion("note_nes_sram", "NES Save RAM (NesSRAM)", nesSram, 0x6000, szS, true)
             local wramAddr = (0x6000 + szS <= 0x10000) and 0x10000 or (0x6000 + szS)
-            emuRegions[#emuRegions + 1] = { note = TF("note_nes_wram", "NES Work RAM (NesWRAM)"), base = nesWram, addr = wramAddr, size = szW, enable = true }
+            pushRegion("note_nes_wram", "NES Work RAM (NesWRAM)", nesWram, wramAddr, szW, true)
             nesRomAddr = math.max(0x20000, wramAddr + szW)
           elseif nesExtRam and nesExtSz > 0 then
-            emuRegions[#emuRegions + 1] = { note = TF("note_nes_extram", "NES Work/Save RAM (NesSRAM)"), base = nesExtRam, addr = 0x6000, size = nesExtSz, enable = true }
+            pushRegion("note_nes_extram", "NES Work/Save RAM (NesSRAM)", nesExtRam, 0x6000, nesExtSz, true)
             if 0x6000 + nesExtSz > 0x8000 then
               nesRomAddr = (0x6000 + nesExtSz <= 0x10000) and 0x10000 or (0x6000 + nesExtSz)
             end
           end
 
           if nesRom and szRom > 0 then
-            emuRegions[#emuRegions + 1] = { note = TF("note_nes_rom", "NES ROM (NesROM)"), base = nesRom, addr = nesRomAddr, size = szRom, enable = false }
+            pushRegion("note_nes_rom", "NES ROM (NesROM)", nesRom, nesRomAddr, szRom, false)
           end
 
           detectedConsole = "FC / NES"
@@ -514,17 +520,17 @@ local function scanMesenTables(forceResync)
           regHostSym("GbVRAM", gbVram)
           regHostSym("GbOAM",  gbOam)
 
-          emuRegions[#emuRegions + 1] = { note = TF("note_gb_wram", "GB Main RAM (GbWRAM)"), base = p1, addr = 0xC000, size = sz1, enable = true }
+          pushRegion("note_gb_wram", "GB Main RAM (GbWRAM)", p1, 0xC000, sz1, true)
           if gbHram and szHram > 0 then
             local gbHramAddr = (0xC000 + sz1 <= 0xFF80) and 0xFF80 or 0x1FF80
-            emuRegions[#emuRegions + 1] = { note = TF("note_gb_hram", "GB High RAM (GbHRAM)"), base = gbHram, addr = gbHramAddr, size = szHram, enable = true }
+            pushRegion("note_gb_hram", "GB High RAM (GbHRAM)", gbHram, gbHramAddr, szHram, true)
           end
           if realGbSram then
             local gbSramAddr = (0xA000 + sz2 <= 0xC000) and 0xA000 or 0x20000
-            emuRegions[#emuRegions + 1] = { note = TF("note_gb_sram", "GB Save RAM (GbSRAM)"), base = realGbSram, addr = gbSramAddr, size = sz2, enable = false }
+            pushRegion("note_gb_sram", "GB Save RAM (GbSRAM)", realGbSram, gbSramAddr, sz2, false)
           end
           if p0 and sz0 > 0 then
-            emuRegions[#emuRegions + 1] = { note = TF("note_gb_rom", "GB ROM (GbROM)"), base = p0, addr = 0x100000, size = sz0, enable = false }
+            pushRegion("note_gb_rom", "GB ROM (GbROM)", p0, 0x100000, sz0, false)
           end
 
           detectedConsole = "GB / GBC"
@@ -562,10 +568,10 @@ local function scanMesenTables(forceResync)
           regHostSym("SmsVRAM", smsVram)
           regHostSym("SmsPAL",  smsPal)
 
-          emuRegions[#emuRegions + 1] = { note = TF("note_sms_wram", "SMS/GG Main RAM (SmsWRAM)"), base = p1, addr = bAddr, size = sz1, enable = true }
+          pushRegion("note_sms_wram", "SMS/GG Main RAM (SmsWRAM)", p1, bAddr, sz1, true)
           if p2 and sz2 > 0 then
             local smsSramAddr = (bAddr == 0xC000 and (0x8000 + sz2 <= 0xC000)) and 0x8000 or 0x10000
-            emuRegions[#emuRegions + 1] = { note = TF("note_sms_sram", "SMS/GG Save RAM (SmsSRAM)"), base = p2, addr = smsSramAddr, size = sz2, enable = false }
+            pushRegion("note_sms_sram", "SMS/GG Save RAM (SmsSRAM)", p2, smsSramAddr, sz2, false)
           end
 
           detectedConsole = (sz1 == 0x400) and "ColecoVision" or "SMS / Game Gear"
@@ -625,18 +631,18 @@ local function scanMesenTables(forceResync)
             regHostSym("PcePAL",       pcePal)
             regHostSym("PceOAM",       pceOam)
 
-            emuRegions[#emuRegions + 1] = { note = TF("note_pce_wram", "PCE Work RAM (PceWRAM)"), base = p1, addr = 0x2000, size = sz1, enable = true }
+            pushRegion("note_pce_wram", "PCE Work RAM (PceWRAM)", p1, 0x2000, sz1, true)
             if p3 and sz3 > 0 then
-              emuRegions[#emuRegions + 1] = { note = TF("note_pce_cdram", "PCE CD-ROM2 RAM (PceCDRAM)"), base = p3, addr = 0x80000, size = sz3, enable = true }
+              pushRegion("note_pce_cdram", "PCE CD-ROM2 RAM (PceCDRAM)", p3, 0x80000, sz3, true)
             end
             if p4 and sz4 > 0 then
-              emuRegions[#emuRegions + 1] = { note = TF("note_pce_cardram", "PCE Super CD RAM (CardRAM)"), base = p4, addr = 0x100000, size = sz4, enable = true }
+              pushRegion("note_pce_cardram", "PCE Super CD RAM (CardRAM)", p4, 0x100000, sz4, true)
             end
             if pceArcadePtr and pceArcadeSz > 0 then
-              emuRegions[#emuRegions + 1] = { note = TF("note_pce_arcade", "PCE Arcade Card 2MB (ArcadeRAM)"), base = pceArcadePtr, addr = 0x200000, size = pceArcadeSz, enable = true }
+              pushRegion("note_pce_arcade", "PCE Arcade Card 2MB (ArcadeRAM)", pceArcadePtr, 0x200000, pceArcadeSz, true)
             end
             if p2 and sz2 > 0 then
-              emuRegions[#emuRegions + 1] = { note = TF("note_pce_sram", "PCE Backup RAM (PceSRAM)"), base = p2, addr = 0xF70000, size = sz2, enable = false }
+              pushRegion("note_pce_sram", "PCE Backup RAM (PceSRAM)", p2, 0xF70000, sz2, false)
             end
 
             if pceArcadePtr then
@@ -677,9 +683,9 @@ local function scanMesenTables(forceResync)
         regHostSym("WsSRAM", p2)
         regHostSym("WsBIOS", p3)
 
-        emuRegions[#emuRegions + 1] = { note = TF("note_ws_wram", "WS Main RAM (WsWRAM)"), base = p1, addr = 0x0000, size = sz1, enable = true }
+        pushRegion("note_ws_wram", "WS Main RAM (WsWRAM)", p1, 0x0000, sz1, true)
         if p2 and sz2 > 0 then
-          emuRegions[#emuRegions + 1] = { note = TF("note_ws_sram", "WS Save RAM (WsSRAM)"), base = p2, addr = 0x10000, size = sz2, enable = false }
+          pushRegion("note_ws_sram", "WS Save RAM (WsSRAM)", p2, 0x10000, sz2, false)
         end
 
         detectedConsole = "WonderSwan (WS / WSC)"
