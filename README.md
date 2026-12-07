@@ -1,4 +1,4 @@
-# CheatEngine-Emulator-Memory-Plugin (EmuRPM)
+# Cheat-Engine-Emulator-Memory-Plugin (EmuRPM)
 
 **English** | [简体中文](./README_CN.md)
 
@@ -9,6 +9,16 @@ EmuRPM is a **Cheat Engine (CE) `autorun` plugin suite for emulator memory disco
 Emulators may relocate memory arenas, split or merge allocations, and change internal layouts between builds. EmuRPM adapters therefore use emulator-specific runtime structures, memory-region topology, API queries, and structural signatures to locate memory instead of relying solely on a user-maintained host base address or a per-game pointer chain.
 
 The result is a more direct Cheat Engine workflow: scan values, browse mapped memory, trace pointers, use compatible console address ranges, or define your own Guest-to-Host mappings.
+
+## 📚 Documentation
+
+- **[Project Wiki](https://github.com/qiuyang1008/Cheat-Engine-Emulator-Memory-Plugin/wiki)** — installation, user guide, memory mapping, scanning, address compatibility, and troubleshooting.
+- **[Developer Center](https://github.com/qiuyang1008/Cheat-Engine-Emulator-Memory-Plugin/wiki/Developer-Guide)** — developer documentation and contribution guidance.
+  - [Developer Guide](https://github.com/qiuyang1008/Cheat-Engine-Emulator-Memory-Plugin/wiki/Developer-Guide)
+  - [Architecture Overview](https://github.com/qiuyang1008/Cheat-Engine-Emulator-Memory-Plugin/wiki/Architecture-Overview)
+  - [Adapter Development](https://github.com/qiuyang1008/Cheat-Engine-Emulator-Memory-Plugin/wiki/Adapter-Development)
+  - [Language Pack Development](https://github.com/qiuyang1008/Cheat-Engine-Emulator-Memory-Plugin/wiki/Language-Pack-Development)
+  - [Contributing Guide](https://github.com/qiuyang1008/Cheat-Engine-Emulator-Memory-Plugin/wiki/Contributing-Guide)
 
 ## ❤️ Why EmuRPM
 
@@ -30,10 +40,8 @@ Some of my happiest childhood memories are tied to playing Nintendo games. Emula
 
 - **Console-native Guest addresses** — maps selected emulator Host memory ranges to their corresponding console Guest virtual addresses, so familiar console addresses can be used directly in Cheat Engine.
 - **Transparent memory API mapping** — routes Cheat Engine's `ReadProcessMemory`, `WriteProcessMemory`, and `VirtualQueryEx` operations through the mapping layer. This allows normal Cheat Engine memory-reading, writing, scanning, and memory-view workflows to work with mapped Guest addresses.
-- **A smaller, more focused search space** — instead of searching across a large emulator process address space, scan the mapped game-memory regions using their console-native address ranges. Narrowing the scan to relevant regions can substantially reduce the address range and the number of unrelated candidates, making it easier and faster to find a target value or pointer. The actual reduction depends on the game, enabled regions, and scan criteria.
-- **A practical complement to cheat codes** — cheat codes are useful when an address or code is already known; EmuRPM makes it easier to discover, verify, and trace addresses through Cheat Engine. Where the address layouts are compatible, the same console-side address can be referenced in both workflows without repeatedly converting emulator host addresses. This is address-level interoperability, not automatic conversion of every cheat command or code format.
-- **Multiple non-contiguous regions** — maps independent Guest/Host ranges in one configuration, including main RAM, heaps, aliases, linear memory, shared/work RAM, kernel RAM, scratchpad, and supported expansion regions.
-- **Address symbols** — adapters register useful system-specific symbols and, where applicable, matching `Host`-suffix symbols. Common aliases such as `GameRAM`, `GameROM`, `GameSRAM`, and `GameVRAM` are also provided where the adapter can resolve them.
+- **A smaller, more focused search space** — instead of searching across a large emulator process address space, scan the mapped game-memory regions using their console-native address ranges. Narrowing the scan to relevant regions can reduce the address range and unrelated candidates. The actual reduction depends on the game, enabled regions, and scan criteria.
+- **A practical complement to cheat codes** — cheat codes are useful when an address or code is already known; EmuRPM makes it easier to discover, verify, and trace addresses through Cheat Engine. Where address layouts are compatible, the same console-side address can be referenced in both workflows without repeatedly converting emulator host addresses. This is address-level interoperability, not automatic conversion of every cheat command or code format.
 - **Console cheat address conventions** — supports mapping for common address layouts used by Atmosphère Switch cheats (`[040]`, `[041]`, `[042]`), PSP CWCheat, NDS ARDS-style addresses, and SNES PAR-style address ranges. This is address-layout compatibility, not automatic translation of every cheat-code command or condition into Cheat Engine table syntax.
 
 ### Advanced custom mapping — not limited to built-in adapters
@@ -42,8 +50,8 @@ Some of my happiest childhood memories are tied to playing Nintendo games. Emula
 - **Independent Guest/Host settings** — each row can define an enable state, Host Base Address, Guest Virtual Start, region Size, and a descriptive Note.
 - **Flexible address inputs** — address fields can use hexadecimal values, Cheat Engine-resolvable symbols/expressions, plugin global variables, and restricted arithmetic expressions. This makes mappings adaptable to modules and existing Lua scripts rather than only fixed numeric addresses.
 - **Optional size limit** — specify an exact region size or leave the size blank to use the mapper's unlimited-range handling, subject to address-space limits and overlap checks.
-- **Mapping validation and preview** — resolved values are displayed in the configuration window. Invalid or overlapping Guest ranges are skipped with a diagnostic reason; resolved address labels can be clicked to copy their values.
-- **Per-process manual profiles** — save custom mappings by process name and reload them on later attachments. Enable auto-apply to activate a saved manual profile when the matching process opens.
+- **Validation and preview** — the configuration window displays resolved values. Invalid addresses and conflicting Guest ranges are skipped with diagnostic information; resolved-value labels can be clicked to copy.
+- **Per-process manual profiles** — manual mappings can be saved by process name and loaded when that process is attached again. With auto-apply enabled, a saved manual profile can be applied when a matching process opens.
 - **Automatic/manual switching** — preview the adapter's detected regions with `Auto Address`, apply them unchanged for adapter-driven automatic mode, or edit individual rows and apply a manual override. Use `Auto Address` again to return to adapter detection.
 - **Restore native Cheat Engine mode** — use `Restore Native Memory Mode` to remove the active mapping and return Cheat Engine's memory APIs to their normal process-memory behavior.
 - **Unsupported-emulator fallback** — use `Apply Emu Mapping [Manual Setup]` to map another process even when it has no built-in adapter.
@@ -53,7 +61,7 @@ Some of my happiest childhood memories are tied to playing Nintendo games. Emula
 - **Full-range boundary checks** — `EmuRPM` and `EmuWPM` validate the complete requested range, including overflow and region-end conditions, before translating the address. This prevents a single read or write request from silently spilling into an adjacent unmapped region.
 - **Read-only page write support** — on 64-bit Cheat Engine, selected supported read-only pages can use a temporary write-permission change followed by an attempt to restore the original protection. Restore failures are tracked for diagnostics.
 - **Thread-scoped native-memory bypass** — adapter-side host-memory inspection can bypass EmuRPM mapping on the calling thread. Nested calls are supported, without globally removing the memory hooks during normal adapter scans.
-- **Legacy 32-bit Guest pointer handling** — `EmuPtr32Mode` supports relevant 32-bit Guest pointer layouts in 64-bit Cheat Engine, including ARM little-endian, MIPS little-endian with mirror-address normalization, and big-endian conversion. This is for applicable legacy console memory layouts; ordinary 64-bit Switch pointers do not need it. Normalization is heuristic and includes safeguards for selected common numeric patterns.
+- **Legacy 32-bit Guest pointer handling** — `EmuPtr32Mode` provides applicable 32-bit Guest pointer handling in 64-bit Cheat Engine, including ARM little-endian, MIPS little-endian and mirror normalization, and big-endian conversion. This is intended for legacy console layouts; ordinary 64-bit Switch pointers do not need it. Normalization uses heuristic rules with safeguards for selected common value patterns.
 - **Console-oriented value types** — provides `3 Bytes`, `2 Byte Big Endian`, `3 Byte Big Endian`, and `4 Byte Big Endian` custom value types. Adapters can select scan profiles and disable Fast Scan when a platform or value layout requires it.
 - **Region-edge pointer handling** — with 32-bit pointer mode enabled in 64-bit CE, the mapper includes a narrow 4-byte pointer-read exception for the final four bytes of a mapped region. Other out-of-range reads remain rejected.
 
@@ -62,7 +70,7 @@ Some of my happiest childhood memories are tied to playing Nintendo games. Emula
 - **Drop-in adapters** — add a Lua adapter under `autorun/emurpm/adapters/`; the core discovers and registers adapters that implement the adapter interface. No core-file edit is required for a normal adapter addition.
 - **Legacy script integration** — supports the `EmuBase`, `EmuAddr`, `EmuSize`, and `EmuNote` global-variable convention, plus the `applyGlobals()` injection entry point for existing or third-party Lua scripts.
 - **Drop-in language packs** — language files under `autorun/emurpm/lang/` are discovered dynamically. Language selection can follow the Cheat Engine interface language or Windows UI language, with English fallback and manual selection.
-- **Incremental updater** — performs a non-blocking update check at startup without automatically overwriting files, and can install updated files as well as newly added adapters and language packs. Downloads use GitHub Raw with jsDelivr fallback; Lua syntax is checked before installation, and file replacement uses temporary/backup files with rollback on replacement failure. Adapter and language updates can be hot-reloaded; core-engine updates request a Cheat Engine restart.
+- **User-controlled updater with integrity checks** — checks for updates without automatically downloading or overwriting files. When an update is requested, pending files are downloaded before installation and checked for Lua syntax, internal `VERSION` values, and SHA-256 hashes from the four-column manifest (`rel_path|version|category|sha256`). Digests use LF-normalized content. GitHub Raw is tried first, with jsDelivr as a fallback; GitHub Actions CI also verifies manifest hashes. Adapter and language-pack updates support hot reload, while core-engine updates require a Cheat Engine restart.
 - **High-DPI configuration UI** — provides a custom-scrollbar region editor, status feedback, resolved-value labels, configurable window size, and 12–128 mapping rows. Debug logging is quiet by default and can be enabled from `About & Updates`.
 
 ## 🔍 How automatic address resolution works
@@ -115,13 +123,13 @@ Use the mapping editor for unsupported emulators, extra memory areas, or a custo
 
 The **Preset Vars** button fills empty fields with the familiar `EmuBase1`, `EmuAddr1`, `EmuSize1`, and `EmuNote1` variable names (and corresponding numbered names for later rows). This is useful when an existing Lua script or third-party adapter defines the actual values.
 
-For a supported emulator, `Auto Address` runs the adapter's detection pass and previews its current region values. Click **Apply** without editing to resume adapter-driven automatic mode. Edit one or more rows and then click **Apply** to use a manual override; the adapter's background timer is paused so it does not overwrite the custom values. Select **Auto Address** and apply again to return to automatic detection.
+For a supported emulator, `Auto Address` runs the adapter's detection pass and previews its current region values. Click **Apply** without editing to resume adapter-driven automatic mode. Edit one or more rows and then click **Apply** to use a manual override; the adapter's background timer is paused so it does not overwrite the custom values. Select `Auto Address` and apply again to return to automatic detection.
 
 For an unsupported process, select **Apply Emu Mapping [Manual Setup]** and create a manual profile. Saved manual profiles are keyed by process name and can be auto-applied on later attachments.
 
 ## 📦 Installation
 
-1. Download the latest ZIP from **[Releases](https://github.com/qiuyang1008/CheatEngine-Emulator-Memory-Plugin/releases)**.
+1. Download the latest ZIP from **[Releases](https://github.com/qiuyang1008/Cheat-Engine-Emulator-Memory-Plugin/releases)**.
 2. Extract `emurpm.lua` and the `emurpm` folder directly into `Cheat Engine/autorun/`. If you use `Code → Download ZIP`, copy the contents of its `autorun/` folder into `Cheat Engine/autorun/`.
 3. Restart **Cheat Engine**. The **`Emulator Memory`** menu will appear in the top menu bar.
 
@@ -168,8 +176,10 @@ Cheat Engine/autorun/
 
 ## 🤝 Contributing & Feedback
 
-- Found a bug or want support for another emulator? Open an **[Issue](https://github.com/qiuyang1008/CheatEngine-Emulator-Memory-Plugin/issues)**.
-- Contributions are welcome. A new adapter or language pack can be added as a Lua file under `autorun/emurpm/adapters/` or `autorun/emurpm/lang/`, following the existing interface.
+- **Bug reports:** use the [Bug Report / Issue form](https://github.com/qiuyang1008/Cheat-Engine-Emulator-Memory-Plugin/issues/new/choose) and include the relevant CE, EmuRPM, and emulator versions when possible.
+- **Adapter requests:** use the same [Issue form selector](https://github.com/qiuyang1008/Cheat-Engine-Emulator-Memory-Plugin/issues/new/choose) and select **Adapter Request**.
+- **Feature ideas:** submit a [Feature Request](https://github.com/qiuyang1008/Cheat-Engine-Emulator-Memory-Plugin/issues/new/choose) with the use case and expected behavior.
+- **Code contributions:** read the [Contributing Guide](https://github.com/qiuyang1008/Cheat-Engine-Emulator-Memory-Plugin/wiki/Contributing-Guide), then open a [Pull Request](https://github.com/qiuyang1008/Cheat-Engine-Emulator-Memory-Plugin/pulls).
 
 ## 🙏 Acknowledgments
 

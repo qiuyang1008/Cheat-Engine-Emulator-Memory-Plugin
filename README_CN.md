@@ -1,4 +1,4 @@
-# CheatEngine-Emulator-Memory-Plugin (EmuRPM)
+# Cheat-Engine-Emulator-Memory-Plugin (EmuRPM)
 
 [English](./README.md) | **简体中文**
 
@@ -9,6 +9,16 @@ EmuRPM 是一套面向 **Cheat Engine (CE)** 的 `autorun` 插件，用于自动
 模拟器升级时，内存池可能重新分配，内存区域可能拆分或合并，内部结构也可能变化。EmuRPM 的适配器因此会结合模拟器自身的运行时结构、内存区域拓扑、API 查询及结构特征来定位内存，而不是只依赖用户手工维护的某一个宿主机基址或每款游戏独立的指针链。
 
 映射完成后，用户可以直接在 CE 中扫描数值、浏览映射内存、追踪指针、使用兼容的游戏机原生地址，也可以自行定义客户机地址与宿主机地址之间的映射关系。
+
+## 📚 文档入口
+
+- **[项目 Wiki](https://github.com/qiuyang1008/Cheat-Engine-Emulator-Memory-Plugin/wiki)**：安装、使用手册、内存映射、扫描、地址兼容性及故障排查。
+- **[开发者中心 Developer Center](https://github.com/qiuyang1008/Cheat-Engine-Emulator-Memory-Plugin/wiki/CN-Developer-Guide)**：开发文档、接口说明及贡献指引。
+  - [开发者指南](https://github.com/qiuyang1008/Cheat-Engine-Emulator-Memory-Plugin/wiki/CN-Developer-Guide)
+  - [内部架构概览](https://github.com/qiuyang1008/Cheat-Engine-Emulator-Memory-Plugin/wiki/CN-Architecture-Overview)
+  - [适配器开发](https://github.com/qiuyang1008/Cheat-Engine-Emulator-Memory-Plugin/wiki/CN-Adapter-Development)
+  - [语言包开发](https://github.com/qiuyang1008/Cheat-Engine-Emulator-Memory-Plugin/wiki/CN-Language-Pack-Development)
+  - [贡献指南](https://github.com/qiuyang1008/Cheat-Engine-Emulator-Memory-Plugin/wiki/CN-Contributing-Guide)
 
 ## ❤️ 项目初衷
 
@@ -30,10 +40,8 @@ EmuRPM 是一套面向 **Cheat Engine (CE)** 的 `autorun` 插件，用于自动
 
 - **游戏机原生客户机地址**：将模拟器进程中的 Host 内存区域映射到对应主机平台的 Guest 虚拟地址，使 CE 中的地址与熟悉的游戏机内存布局相对应。
 - **透明接管内存 API**：通过映射层处理 CE 的 `ReadProcessMemory`、`WriteProcessMemory` 和 `VirtualQueryEx` 操作，使 CE 原有的内存读取、写入、扫描及内存视图工作流能够使用映射后的 Guest 地址。
-- **缩小搜索范围，提高寻址效率**：无需在模拟器进程庞大的宿主机虚拟地址空间中盲目搜索，而是可以将扫描集中在已经识别并映射的游戏内存区域，并使用游戏机原生地址进行搜索。这样通常能够显著收敛搜索地址范围、减少无关候选结果，让目标数值或指针更容易被定位。实际效果取决于具体游戏、启用的映射区域和扫描条件。
+- **缩小搜索范围，提高寻址效率**：无需在模拟器进程庞大的宿主机虚拟地址空间中盲目搜索，而是可以将扫描集中在已经识别并映射的游戏内存区域，并使用游戏机原生地址进行搜索。这样通常能够收敛搜索地址范围、减少无关候选结果。实际效果取决于具体游戏、启用的映射区域和扫描条件。
 - **与金手指形成互补**：金手指适合直接使用已经掌握的地址或代码；EmuRPM 则让用户能够通过 CE 搜索、验证和追踪地址。对于地址布局兼容的格式，同一个游戏机原生地址可以在 CE 与对应金手指工作流中直接对应和参考，无需反复换算模拟器宿主机地址。这里指地址层面的互通，并非自动转换所有金手指指令或代码格式。
-- **多段非连续区域映射**：在同一配置中映射多组独立的 Guest/Host 地址区间，包括主 RAM、堆、别名区、线性内存、共享/工作 RAM、内核 RAM、Scratchpad 及受支持的扩展区域。
-- **地址符号体系**：适配器会注册对应主机平台的专用符号，并在适用时提供带 `Host` 后缀的宿主机地址符号；能识别的情况下，也会提供 `GameRAM`、`GameROM`、`GameSRAM`、`GameVRAM` 等通用别名。
 - **兼容常见主机金手指地址体系**：支持 Atmosphère Switch 金手指的 `[040]`、`[041]`、`[042]` 地址布局，以及 PSP CWCheat、NDS ARDS 风格地址和 SNES PAR 风格地址范围。这里指地址布局映射兼容，并不意味着不同格式的指令、条件和命令会自动转换为 CE 表格语法。
 
 ### 高自由度自定义映射——不局限于内置适配器
@@ -62,7 +70,7 @@ EmuRPM 是一套面向 **Cheat Engine (CE)** 的 `autorun` 插件，用于自动
 - **适配器即插即用**：将 Lua 适配器放入 `autorun/emurpm/adapters/`，核心会自动发现并注册符合接口要求的适配器。正常新增适配器无需修改核心文件。
 - **兼容外部脚本**：支持 `EmuBase`、`EmuAddr`、`EmuSize`、`EmuNote` 等全局变量约定，并提供 `applyGlobals()` 注入入口，方便现有 Lua 脚本或第三方适配器直接提交映射信息。
 - **语言包即插即用**：动态发现 `autorun/emurpm/lang/` 下的语言文件。语言可跟随 CE 界面语言或 Windows UI 语言自动选择，也可手动指定；无法识别时回退到英文。
-- **增量更新器**：启动时进行非阻塞更新检查，但不会自动下载覆盖文件；用户可主动更新现有文件，也可获取新增适配器和语言包。下载优先使用 GitHub Raw，失败时回退 jsDelivr；安装前检查 Lua 语法，采用临时文件与备份文件替换，替换失败时回滚。适配器和语言包支持热重载，核心引擎更新后提示重启 CE。
+- **带完整性校验的用户主动更新**：启动时进行非阻塞更新检查，但不会自动下载覆盖文件。用户主动发起更新后，更新器先下载待更新文件，再检查 Lua 语法、文件内部 `VERSION` 及四列清单（`rel_path|version|category|sha256`）中的 SHA-256 摘要；摘要按统一 LF 换行格式计算。下载优先使用 GitHub Raw，失败时回退 jsDelivr；GitHub Actions CI 也会核对清单摘要。适配器和语言包支持热重载，核心引擎更新后提示重启 CE。
 - **高分屏配置界面**：提供自绘滚动条、状态反馈、解析结果显示、窗口尺寸记忆和 12–128 行映射配置。默认不输出大量控制台日志，需要时可在 `About & Updates` 中开启调试日志。
 
 ## 🔍 自动寻址如何适应模拟器变化
@@ -121,7 +129,7 @@ EmuRPM 并非对所有模拟器使用同一种扫描特征，而是根据各模�
 
 ## 📦 安装步骤
 
-1. 前往 **[Releases 发布页](https://github.com/qiuyang1008/CheatEngine-Emulator-Memory-Plugin/releases)** 下载最新版 ZIP。
+1. 前往 **[Releases 发布页](https://github.com/qiuyang1008/Cheat-Engine-Emulator-Memory-Plugin/releases)** 下载最新版 ZIP。
 2. 将解压得到的 `emurpm.lua` 和 `emurpm` 文件夹直接放入 `Cheat Engine/autorun/`。如果通过 `Code → Download ZIP` 下载，请将压缩包内 `autorun/` 文件夹中的内容复制到 `Cheat Engine/autorun/`。
 3. 重启 **Cheat Engine**，顶部菜单栏将出现 **`Emulator Memory`**。
 
@@ -168,8 +176,10 @@ Cheat Engine/autorun/
 
 ## 🤝 反馈与贡献
 
-- 如发现问题或希望支持其他模拟器，欢迎提交 **[Issue](https://github.com/qiuyang1008/CheatEngine-Emulator-Memory-Plugin/issues)**。
-- 欢迎贡献适配器和语言包：按照现有接口，将 Lua 文件放入 `autorun/emurpm/adapters/` 或 `autorun/emurpm/lang/` 即可。
+- **问题反馈**：使用 [Bug Report / 问题报告表单](https://github.com/qiuyang1008/Cheat-Engine-Emulator-Memory-Plugin/issues/new/choose)，尽量提供 CE、EmuRPM 和模拟器版本及复现步骤。
+- **请求新增模拟器**：在 [Issue 模板选择页](https://github.com/qiuyang1008/Cheat-Engine-Emulator-Memory-Plugin/issues/new/choose) 中选择 **Adapter Request**。
+- **功能建议**：通过 [Feature Request](https://github.com/qiuyang1008/Cheat-Engine-Emulator-Memory-Plugin/issues/new/choose) 描述使用场景、当前问题和期望行为。
+- **参与代码贡献**：先阅读[贡献指南](https://github.com/qiuyang1008/Cheat-Engine-Emulator-Memory-Plugin/wiki/CN-Contributing-Guide)，然后通过 [Pull Requests](https://github.com/qiuyang1008/Cheat-Engine-Emulator-Memory-Plugin/pulls) 提交修改。
 
 ## 🙏 致谢
 

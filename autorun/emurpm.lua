@@ -13,8 +13,8 @@ emurpm = emurpm or {}
 emurpm.VERSION = "2.2.0"
 emurpm.META = {
   author = "Riki",
-  github = "https://github.com/qiuyang1008/CheatEngine-Emulator-Memory-Plugin",
-  repo   = "qiuyang1008/CheatEngine-Emulator-Memory-Plugin"
+  github = "https://github.com/qiuyang1008/Cheat-Engine-Emulator-Memory-Plugin",
+  repo   = "qiuyang1008/Cheat-Engine-Emulator-Memory-Plugin"
 }
 
 emurpm.DEFAULT_MAX_REGIONS = 12

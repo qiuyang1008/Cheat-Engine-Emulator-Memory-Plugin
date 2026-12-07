@@ -1,0 +1,61 @@
+name: Feature Request
+description: Suggest an improvement or new capability / 提出功能改进或新能力建议
+title: "[Feature]: "
+labels:
+- enhancement
+body:
+ - type: markdown
+   attributes:
+     value: |
+       Describe the problem or use case first. A specific implementation proposal is welcome but not required.
+       请优先说明实际问题和使用场景；如有具体实现建议，也欢迎一并说明。
+
+ - type: dropdown
+   id: category
+   attributes:
+     label: Feature area / 功能类别
+     options:
+       - Emulator adapter support / 模拟器适配
+       - Memory mapping / 内存映射
+       - Memory scanning / 内存扫描
+       - Cheat Engine integration / Cheat Engine 集成
+       - Custom value types / 自定义数值类型
+       - Auto-updater / 自动更新器
+       - User interface or configuration / 界面或配置
+       - Developer interface / 开发者接口
+       - Documentation / 文档
+       - Other / 其他
+   validations:
+     required: true
+
+ - type: textarea
+   id: problem
+   attributes:
+     label: Problem or use case / 当前问题或使用场景
+     description: What are you trying to do, and what limitation are you running into?
+   validations:
+     required: true
+
+ - type: textarea
+   id: proposal
+   attributes:
+     label: Proposed solution / 期望的改进方式
+     description: Describe the behavior or capability you would like to see.
+   validations:
+     required: true
+
+ - type: textarea
+   id: alternatives
+   attributes:
+     label: Alternatives considered / 已考虑的替代方案
+     description: Have you tried a workaround or another approach?
+   validations:
+     required: false
+
+ - type: textarea
+   id: additional_context
+   attributes:
+     label: Additional context / 补充信息
+     description: Examples, screenshots, references, or related Issues.
+   validations:
+     required: false

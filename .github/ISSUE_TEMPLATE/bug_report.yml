@@ -1,0 +1,140 @@
+name: Bug Report
+description: Report a reproducible issue with EmuRPM / 报告 EmuRPM 的可复现问题
+title: "[Bug]: "
+labels:
+- bug
+body:
+ - type: markdown
+   attributes:
+     value: |
+       Thanks for taking the time to report a problem.
+       提交前请先搜索现有 Issues，确认没有相同问题。请尽量提供可复现步骤和相关日志。
+
+ - type: input
+   id: emurpm_version
+   attributes:
+     label: EmuRPM version / 插件版本
+     description: Which EmuRPM version are you using?
+     placeholder: "e.g. 2.2.0"
+   validations:
+     required: true
+
+ - type: input
+   id: ce_version
+   attributes:
+     label: Cheat Engine version / CE 版本
+     placeholder: "e.g. 7.5"
+   validations:
+     required: true
+
+ - type: input
+   id: os_version
+   attributes:
+     label: Operating system / 操作系统
+     placeholder: "e.g. Windows 11 24H2, x64"
+   validations:
+     required: true
+
+ - type: dropdown
+   id: emulator
+   attributes:
+     label: Emulator / 模拟器
+     options:
+       - Eden
+       - Ryubing
+       - Azahar
+       - melonDS
+       - PPSSPP
+       - Snes9x
+       - Mesen
+       - Other / 其他
+       - Not sure / 不确定
+   validations:
+     required: true
+
+ - type: input
+   id: emulator_version
+   attributes:
+     label: Emulator version / 模拟器版本
+     placeholder: "Version, build number, or commit if known"
+   validations:
+     required: true
+
+ - type: input
+   id: game
+   attributes:
+     label: Game / Application (optional) / 游戏或应用（选填）
+     placeholder: "Game title and region/version, if relevant"
+   validations:
+     required: false
+
+ - type: dropdown
+   id: issue_area
+   attributes:
+     label: Affected area / 问题涉及环节
+     options:
+       - Emulator detection / 模拟器识别
+       - Adapter or process matching / 适配器或进程匹配
+       - Memory mapping / 内存映射
+       - Memory scanning / 内存扫描
+       - Custom mapping / 自定义映射
+       - Custom value types / 自定义数值类型
+       - Auto-updater / 自动更新器
+       - Configuration or UI / 配置或界面
+       - Other / 其他
+   validations:
+     required: true
+
+ - type: textarea
+   id: steps
+   attributes:
+     label: Steps to reproduce / 复现步骤
+     description: Provide clear steps so the issue can be reproduced.
+     placeholder: |
+       1. Start the emulator...
+       2. Attach Cheat Engine to...
+       3. Enable EmuRPM mapping...
+       4. Observe the issue...
+   validations:
+     required: true
+
+ - type: textarea
+   id: expected
+   attributes:
+     label: Expected behavior / 预期行为
+     placeholder: What did you expect to happen?
+   validations:
+     required: true
+
+ - type: textarea
+   id: actual
+   attributes:
+     label: Actual behavior / 实际表现
+     placeholder: What happened instead? Include any error message.
+   validations:
+     required: true
+
+ - type: textarea
+   id: logs
+   attributes:
+     label: Logs and screenshots / 日志与截图
+     description: Paste relevant CE or EmuRPM logs, error messages, or add screenshots. Redact personal information when necessary.
+     placeholder: Paste relevant log excerpts here. Do not upload ROMs or copyrighted game files.
+   validations:
+     required: false
+
+ - type: textarea
+   id: additional_context
+   attributes:
+     label: Additional context / 补充信息
+     description: Anything else that may help identify the cause.
+   validations:
+     required: false
+
+ - type: checkboxes
+   id: checks
+   attributes:
+     label: Before submitting / 提交前确认
+     options:
+       - label: I have searched existing Issues for duplicates. / 我已搜索现有 Issues，确认不是重复问题。
+         required: true

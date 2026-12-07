@@ -1,8 +1,8 @@
-# CheatEngine-Emulator-Memory-Plugin Official Update Manifest
+# Cheat-Engine-Emulator-Memory-Plugin Official Update Manifest
 # Format: relative_path_under_autorun|version|category|sha256
 # Categories: core | lang | adapter
 
-emurpm.lua|2.2.0|core|c766b1f9aab400b510810d45f87ea7a3b0b097b8a0832ff36ac558c70f557d81
+emurpm.lua|2.2.0|core|5862456c8fde304a4d3d73440e667a8ffa9aeefb3c1ab13c32bd5cdca4b22cc1
 emurpm/updater.lua|1.1.0|core|6692e77548fc8c6156f9f6f290ecf873ccfe055e26ac9fa828414363d945ec04
 emurpm/lang/en.lua|1.0.0|lang|ba4fe321f04e5b5c9844d27e0ab3ee4708cddf42548ffe13602f77369b4dcf30
 emurpm/lang/zh_cn.lua|1.0.0|lang|7ef4412c0d7978b834b7bcbf656eaeac4a5700e96a07dc0907d2a366266d4659

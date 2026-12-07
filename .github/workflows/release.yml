@@ -20,7 +20,7 @@ jobs:
         run: |
           set -euo pipefail
           TAG="${GITHUB_REF_NAME}"
-          ZIP_NAME="CheatEngine-Emulator-Memory-Plugin-${TAG}.zip"
+          ZIP_NAME="Cheat-Engine-Emulator-Memory-Plugin-${TAG}.zip"
 
           echo "Checking manifest.txt entries (existence, version & LF SHA-256)..."
           while IFS='|' read -r rel_path ver cat expected_sha; do

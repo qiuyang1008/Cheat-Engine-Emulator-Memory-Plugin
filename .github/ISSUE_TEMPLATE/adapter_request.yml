@@ -1,0 +1,94 @@
+name: Adapter Request
+description: Suggest support for an additional emulator / 建议增加对其他模拟器的适配支持
+title: "[Adapter Request]: "
+labels:
+- enhancement
+body:
+ - type: markdown
+   attributes:
+     value: |
+       Use this form to suggest support for an emulator that is not currently listed as supported.
+       请提供模拟器项目及相关技术资料。提交适配请求不代表一定会纳入支持范围。
+
+ - type: input
+   id: emulator_name
+   attributes:
+     label: Emulator name / 模拟器名称
+     placeholder: "Project name and, if applicable, fork name"
+   validations:
+     required: true
+
+ - type: dropdown
+   id: platform
+   attributes:
+     label: Target platform / 目标平台
+     options:
+       - Nintendo Switch
+       - Nintendo 3DS
+       - Nintendo DS
+       - PlayStation Portable (PSP)
+       - Super Nintendo (SNES)
+       - NES
+       - Other / 其他
+   validations:
+     required: true
+
+ - type: input
+   id: project_url
+   attributes:
+     label: Official project or source URL / 官方项目或源码地址
+     placeholder: "https://..."
+   validations:
+     required: true
+
+ - type: input
+   id: emulator_version
+   attributes:
+     label: Version or build / 模拟器版本或构建号
+     placeholder: "Latest stable release, development build, or commit"
+   validations:
+     required: false
+
+ - type: input
+   id: process_name
+   attributes:
+     label: Process name (if known) / 进程名（如已知）
+     placeholder: "Executable or process name"
+   validations:
+     required: false
+
+ - type: textarea
+   id: motivation
+   attributes:
+     label: Use case and motivation / 使用场景与需求
+     description: What would support for this emulator make possible?
+   validations:
+     required: true
+
+ - type: textarea
+   id: technical_info
+   attributes:
+     label: Technical references / 技术资料
+     description: Useful references may include memory-layout documentation, source-code locations, process details, or relevant debugging notes.
+     placeholder: Links and notes are welcome. Do not upload ROMs or copyrighted game files.
+   validations:
+     required: false
+
+ - type: dropdown
+   id: contribution
+   attributes:
+     label: Can you help with testing or implementation? / 是否能协助测试或开发？
+     options:
+       - I can test builds and provide feedback. / 可以测试并反馈结果。
+       - I can provide technical information or documentation. / 可以提供技术资料或文档。
+       - I may be able to contribute code. / 可以尝试贡献代码。
+       - I am requesting support only. / 目前仅提出支持需求。
+   validations:
+     required: true
+
+ - type: textarea
+   id: additional_context
+   attributes:
+     label: Additional context / 补充信息
+   validations:
+     required: false
