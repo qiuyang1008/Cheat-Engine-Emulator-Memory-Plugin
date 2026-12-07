@@ -9,7 +9,7 @@
 if not emurpm then return nil end
 
 local updater = {
-  VERSION = "1.1.0",
+  VERSION = "1.1.1",
   BRANCH  = "main",
   isBusy  = false
 }
@@ -308,38 +308,41 @@ local function downloadAndInstall(repo, pendingList, aboutForm)
       end)
 
       local remotePath = "autorun/" .. item.relPath
+      local validationError
       local body, srcTag = fetchRemoteText(repo, remotePath, function(code)
         local chunk = load(code, "@" .. item.relPath)
-        return chunk ~= nil
+        if not chunk then
+          validationError = "Lua syntax check failed"
+          return false
+        end
+
+        local codeVersion = extractVersionFromContent(code) or "0.0.0"
+        if compareSemver(codeVersion, item.remoteV) < 0 then
+          validationError = "content version " .. codeVersion .. " is older than " .. item.remoteV
+          return false
+        end
+
+        if item.sha256 and sha256HexLF(code) ~= item.sha256 then
+          validationError = "SHA-256 mismatch"
+          return false
+        end
+
+        return true
       end)
 
       if not body then
         failCount = failCount + 1
-        failures[#failures + 1] = item.relPath .. ": download or Lua syntax check failed"
+        local reason = validationError or "download failed"
+        failures[#failures + 1] = item.relPath .. ": " .. reason
         synchronize(function()
-          log(string.format("[EmuRPM Updater] Download or Lua syntax check failed for %s", item.relPath))
+          log(string.format("[EmuRPM Updater] Download or validation failed for %s: %s", item.relPath, reason))
         end)
       else
-        local codeVersion = extractVersionFromContent(body) or "0.0.0"
-        if compareSemver(codeVersion, item.remoteV) < 0 then
-          failCount = failCount + 1
-          failures[#failures + 1] = item.relPath .. ": content version " .. codeVersion .. " is older than " .. item.remoteV
-          synchronize(function()
-            log(string.format("[EmuRPM Updater] Version mismatch for %s: content=%s manifest=%s", item.relPath, codeVersion, item.remoteV))
-          end)
-        elseif item.sha256 and sha256HexLF(body) ~= item.sha256 then
-          failCount = failCount + 1
-          failures[#failures + 1] = item.relPath .. ": SHA-256 mismatch"
-          synchronize(function()
-            log(string.format("[EmuRPM Updater] SHA-256 mismatch for %s", item.relPath))
-          end)
-        else
-          staged[#staged + 1] = {
-            item = item,
-            body = body,
-            srcTag = srcTag
-          }
-        end
+        staged[#staged + 1] = {
+          item = item,
+          body = body,
+          srcTag = srcTag
+        }
       end
     end
 

@@ -2,8 +2,8 @@
 # Format: relative_path_under_autorun|version|category|sha256
 # Categories: core | lang | adapter
 
-emurpm.lua|2.2.0|core|5862456c8fde304a4d3d73440e667a8ffa9aeefb3c1ab13c32bd5cdca4b22cc1
-emurpm/updater.lua|1.1.0|core|6692e77548fc8c6156f9f6f290ecf873ccfe055e26ac9fa828414363d945ec04
+emurpm.lua|2.2.1|core|225b4c74f9c4681f932588173ba9b9cf3b6d74f75d65fba107ca2ef56c356c3b
+emurpm/updater.lua|1.1.1|core|f2ca268bd874f5e583ad5223f555b3bad49cfe8272812deceb6d54c176972d08
 emurpm/lang/en.lua|1.0.0|lang|ba4fe321f04e5b5c9844d27e0ab3ee4708cddf42548ffe13602f77369b4dcf30
 emurpm/lang/zh_cn.lua|1.0.0|lang|7ef4412c0d7978b834b7bcbf656eaeac4a5700e96a07dc0907d2a366266d4659
 emurpm/adapters/azahar.lua|2.0.0|adapter|2c6e8fad3d4846551615df7e0ccd96bbef892903b2845de003ac1f9988564b7a

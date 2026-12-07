@@ -10,7 +10,7 @@
 -- ============================================================================
 
 emurpm = emurpm or {}
-emurpm.VERSION = "2.2.0"
+emurpm.VERSION = "2.2.1"
 emurpm.META = {
   author = "Riki",
   github = "https://github.com/qiuyang1008/Cheat-Engine-Emulator-Memory-Plugin",
@@ -755,10 +755,7 @@ function emurpm.setFastScanState(disableFastScan)
           alignment = mf.edtAlignment and mf.edtAlignment.Text or "4"
         }
       end
-      if mf.cbFastScan and not mf.cbFastScan.Checked then
-        mf.cbFastScan.Checked = false
-      elseif mf.cbFastScan then
-        mf.cbFastScan.Checked = true
+      if mf.cbFastScan and mf.cbFastScan.Checked then
         mf.cbFastScan.Checked = false
         if mf.cbFastScan.OnClick then mf.cbFastScan.OnClick(mf.cbFastScan) end
       end
