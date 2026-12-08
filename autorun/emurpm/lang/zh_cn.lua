@@ -4,7 +4,7 @@
 return {
   code        = "zh_cn",
   name        = "简体中文",
-  version     = "1.1.0",
+  version     = "2.0.0",
   winLangIds  = { 0x04 }, -- LANG_CHINESE
   ceFolderPat = { "zh", "cn", "chinese" },
   strings     = {
@@ -21,7 +21,7 @@ return {
     menu_config               = "配置模拟映射关系",
     menu_restore              = "恢复原生内存模式",
     menu_language             = "界面语言 (Language)",
-    menu_lang_auto            = "自动 (跟随 CE / 系统)",
+    menu_lang_auto            = "自动",
     menu_about                = "关于与更新",
     menu_about_new            = "关于与更新 [新版本]",
 
@@ -57,8 +57,20 @@ return {
     skip_overlap              = "未生效:与区域%d重叠",
     skip_zero_span            = "未生效:可用区间为0",
     lbl_ext_types             = "注册扩展数值类型：",
-    cb_no_fastscan            = "关闭快速扫描功能 (防单数/奇数地址漏扫)",
-    cb_auto_activate          = "附加进程时自动应用映射 (Auto Activate)",
+    lbl_ptr_mode              = "32位指针模式：",
+    ptr_mode_auto             = "自动",
+    ptr_mode_auto_fmt         = "自动 [%s]",
+    ptr_mode_off              = "关闭 (64位 / 8-16位主机)",
+    ptr_mode_arm_le           = "32位小端 (ARM / x86)",
+    ptr_mode_mips_le          = "32位 MIPS 小端 (镜像剥离)",
+    ptr_mode_be               = "32位大端 (Big Endian)",
+    ptr_short_off             = "关闭",
+    ptr_short_arm             = "ARM 小端",
+    ptr_short_mips            = "MIPS 小端",
+    ptr_short_be              = "大端",
+    cb_no_fastscan            = "关闭快速扫描功能",
+    cb_ext_all_scan           = "All类型搜索扩展 (1B/2B/自定义)",
+    cb_auto_activate          = "附加进程时自动应用映射",
     btn_save                  = "保存配置",
     btn_apply                 = "应用映射",
     btn_restore               = "恢复原生模式",
@@ -99,6 +111,7 @@ return {
     upd_partial_fail          = "更新完成，失败 %d 个（成功 %d 个，开启调试日志可查看详情）。",
     upd_rollback_done         = "写入失败，已将所有文件安全回滚至更新前版本。",
     upd_rollback_warn         = "写入失败且回滚时出现 %d 个错误，请从 Release ZIP 手动覆盖重装。",
+    upd_worker_error          = "后台更新线程异常：%s",
     upd_busy                  = "正在检查或下载更新中，请稍候...",
 
     -- 核心日志

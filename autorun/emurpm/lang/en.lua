@@ -4,7 +4,7 @@
 return {
   code        = "en",
   name        = "English",
-  version     = "1.1.0",
+  version     = "2.0.0",
   winLangIds  = { 0x09 }, -- LANG_ENGLISH
   ceFolderPat = { "en_", "en-", "english" },
   strings     = {
@@ -57,7 +57,19 @@ return {
     skip_overlap              = "Skipped: overlaps with Region %d",
     skip_zero_span            = "Skipped: available span is 0",
     lbl_ext_types             = "Extra Value Types:",
-    cb_no_fastscan            = "Disable Fast Scan (catch unaligned/odd addresses)",
+    lbl_ptr_mode              = "32-bit Pointer Mode:",
+    ptr_mode_auto             = "Auto",
+    ptr_mode_auto_fmt         = "Auto [%s]",
+    ptr_mode_off              = "Off (64-bit / 8-16 bit)",
+    ptr_mode_arm_le           = "32-bit LE (ARM / x86)",
+    ptr_mode_mips_le          = "32-bit MIPS LE (Mirror)",
+    ptr_mode_be               = "32-bit Big Endian (bswap)",
+    ptr_short_off             = "Off",
+    ptr_short_arm             = "ARM LE",
+    ptr_short_mips            = "MIPS LE",
+    ptr_short_be              = "Big Endian",
+    cb_no_fastscan            = "Disable Fast Scan",
+    cb_ext_all_scan           = "Expand 'All' Scan (1B/2B/Custom)",
     cb_auto_activate          = "Auto-apply mapping on process attach",
     btn_save                  = "Save",
     btn_apply                 = "Apply",
@@ -99,6 +111,7 @@ return {
     upd_partial_fail          = "Update finished with %d error(s) (succeeded: %d). Check Debug Log for details.",
     upd_rollback_done         = "Write failed; all files were rolled back to previous versions.",
     upd_rollback_warn         = "Write failed and rollback had %d error(s). Please reinstall from Release ZIP.",
+    upd_worker_error          = "Update worker failed: %s",
     upd_busy                  = "An update check is already in progress...",
 
     -- Core Console Logs

@@ -61,16 +61,18 @@ EmuRPM 是一套面向 **Cheat Engine (CE)** 的 `autorun` 插件，用于自动
 - **完整区间边界检查**：`EmuRPM` 和 `EmuWPM` 会检查完整读写范围，包括地址溢出和区域末尾条件，再执行地址转换，避免单次读写请求越过当前映射区域。
 - **只读页面写入支持**：在 64 位 Cheat Engine 下，部分受支持的只读页面可在写入时临时调整权限，并尝试恢复原有保护属性；恢复失败会留下诊断计数。
 - **线程级原生内存旁路**：适配器读取或检查模拟器宿主机内存时，可让当前调用线程临时绕过 EmuRPM 映射。支持嵌套调用，常规扫描期间不需要全局摘除内存钩子。
-- **旧式 32 位客户机指针处理**：`EmuPtr32Mode` 为 64 位 CE 提供适用的 32 位客户机指针处理，包括 ARM 小端、MIPS 小端及镜像地址归一化、大端转换。该功能主要面向旧式主机内存布局，普通 64 位 Switch 指针并不需要；归一化采用启发式规则，并针对部分常见数值模式设置保护条件。
-- **主机专用数值类型**：提供 `3 Bytes`、`2 Byte Big Endian`、`3 Byte Big Endian` 和 `4 Byte Big Endian` 自定义数值类型。适配器还可选择对应平台的扫描配置，并在特定主机或数值布局需要时关闭 Fast Scan。
+- **旧式 32 位客户机指针处理**：`EmuPtr32Mode` 为 64 位 CE 提供适用的 32 位客户机指针处理，包括 ARM 小端、MIPS 小端及镜像地址归一化、大端转换。该功能主要面向旧式主机内存布局，普通 64 位 Switch 指针并不需要；归一化采用启发式规则，并针对部分常见数值模式设置保护条件。配置窗口现提供显式的 **`32位指针模式`** 下拉框，包括 `Auto [生效模式]`、`关闭`、`32位小端 (ARM / x86)`、`32位 MIPS 小端 (镜像剥离)` 和 `32位大端 (Big Endian)`。适配器运行时保持 `Auto` 并实时反显生效模式；纯手动映射可锁定模式并按进程保存。映射激活期间切换后立即生效。
+- **主机专用数值类型**：提供 6 种自定义数值类型：`3 Bytes`、`2 Byte Big Endian`、`3 Byte Big Endian`、`4 Byte Big Endian`、`Float Big Endian`（无损 32 位 IEEE-754 大端浮点数）和 `Double Big Endian`（线程安全的纯 SSE 64 位大端双精度处理，并通过 CE 的 32 位浮点自定义类型接口桥接）。高精度小数建议使用 `Value Between` 区间扫描。适配器还可选择对应平台的扫描配置，并在特定主机或数值布局需要时关闭 Fast Scan。
+- **可选 `All` 类型搜索扩展与底栏即时生效**：配置窗口新增默认关闭的全局偏好 **`All类型搜索扩展 (1B/2B/自定义)`**。启用后，仅在模拟器映射激活期间自动将 `Byte`、`2 Bytes` 和 `Custom types` 纳入 CE 的 `All` 搜索。恢复原生模式、切换到普通进程、取消勾选，或 CE 异常关闭后下次启动时，都会无损还原用户原有的 CE 设置。底栏扩展数值类型、32 位指针模式、关闭 Fast Scan 和 `All` 搜索扩展在映射激活期间均可即时生效，无需重新点击“应用映射”。
 - **区域末尾指针处理**：在 64 位 CE 且启用 32 位指针模式时，针对映射区域末尾最后 4 字节的指针读取提供有限特例；其他越界读取仍会被拒绝。
 
 ### 可扩展、可本地化、便于维护
 
+- **模块化核心架构**：精简入口 `autorun/emurpm.lua` 加载 5 个相互隔离的核心模块：`autorun/emurpm/core/{i18n,hooks,types,mapper,ui}.lua`。底层 API 汇编钩子独立封装在 `core/hooks.lua`；既有外部适配器和语言包接口保持完全兼容。
 - **适配器即插即用**：将 Lua 适配器放入 `autorun/emurpm/adapters/`，核心会自动发现并注册符合接口要求的适配器。正常新增适配器无需修改核心文件。
 - **兼容外部脚本**：支持 `EmuBase`、`EmuAddr`、`EmuSize`、`EmuNote` 等全局变量约定，并提供 `applyGlobals()` 注入入口，方便现有 Lua 脚本或第三方适配器直接提交映射信息。
 - **语言包即插即用**：动态发现 `autorun/emurpm/lang/` 下的语言文件。语言可跟随 CE 界面语言或 Windows UI 语言自动选择，也可手动指定；无法识别时回退到英文。
-- **带完整性校验的用户主动更新**：启动时进行非阻塞更新检查，但不会自动下载覆盖文件。用户主动发起更新后，更新器先下载待更新文件，再检查 Lua 语法、文件内部 `VERSION` 及四列清单（`rel_path|version|category|sha256`）中的 SHA-256 摘要；摘要按统一 LF 换行格式计算。下载优先使用 GitHub Raw，失败时回退 jsDelivr；GitHub Actions CI 也会核对清单摘要。适配器和语言包支持热重载，核心引擎更新后提示重启 CE。
+- **带完整性校验的用户主动更新**：启动时进行非阻塞更新检查，但不会自动下载覆盖文件。用户主动发起更新后，更新器先下载待更新文件，再检查 Lua 语法、文件内部 `VERSION` 及四列清单（`rel_path|version|category|sha256`）中的 SHA-256 摘要；摘要按统一 LF 换行格式计算。下载优先使用 GitHub Raw，失败时回退 jsDelivr；GitHub Actions CI 也会核对清单摘要。`updater.lua v2.0.0` 支持为新增子目录逐级创建缺失文件夹，优先使用完整支持 Unicode/中文路径的 `CreateDirectoryW`，失败时回退 `lfs.mkdir`；并将 `emurpm/core/*` 纳入核心重启判定。适配器和语言包支持热重载，核心引擎更新后提示重启 CE。
 - **高分屏配置界面**：提供自绘滚动条、状态反馈、解析结果显示、窗口尺寸记忆和 12–128 行映射配置。默认不输出大量控制台日志，需要时可在 `About & Updates` 中开启调试日志。
 
 ## 🔍 自动寻址如何适应模拟器变化
@@ -133,7 +135,7 @@ EmuRPM 并非对所有模拟器使用同一种扫描特征，而是根据各模�
 2. 将解压得到的 `emurpm.lua` 和 `emurpm` 文件夹直接放入 `Cheat Engine/autorun/`。如果通过 `Code → Download ZIP` 下载，请将压缩包内 `autorun/` 文件夹中的内容复制到 `Cheat Engine/autorun/`。
 3. 重启 **Cheat Engine**，顶部菜单栏将出现 **`Emulator Memory`**。
 
-> v2.1.0 及更早版本因清单格式升级，请手动下载最新 Release ZIP 覆盖升级一次；升级至 v2.2+ 后即可正常使用内置 SHA-256 自动更新器。
+> v2.x 及更早版本升级至 v3.0.0 因新增了 emurpm/core/ 模块化目录结构，请手动下载最新 Release ZIP 覆盖 Cheat Engine/autorun/ 一次；从 v3.0.0 起，内置更新器已支持自动创建新增子目录，后续版本均可一键在线升级。
 
 目录结构示例：
 
@@ -142,6 +144,12 @@ Cheat Engine/autorun/
 ├── emurpm.lua
 └── emurpm/
     ├── updater.lua
+    ├── core/
+    │   ├── i18n.lua
+    │   ├── hooks.lua
+    │   ├── types.lua
+    │   ├── mapper.lua
+    │   └── ui.lua
     ├── lang/
     │   ├── en.lua
     │   └── zh_cn.lua
@@ -160,7 +168,7 @@ Cheat Engine/autorun/
 1. 启动受支持的模拟器，并在 CE 中附加（Attach）该模拟器进程。
 2. 点击 **`Emulator Memory` → `Apply Emu Mapping [Ready: <Emulator>]`**，启动适配器并应用映射。
 3. 如需在附加进程时自动启用映射，可在 **`Configure Memory Mapping`** 中勾选 **`Auto-apply mapping on process attach`**。
-4. 在 CE 中扫描数值、打开 Memory Viewer、追踪多级指针，或使用受支持的游戏机原生地址。
+4. 在 CE 中扫描数值、打开 Memory Viewer、追踪多级指针，或使用受支持的游戏机原生地址。玩 8/16 位复古主机或大端主机时，如需使用 CE 的 `All` 类型一键搜索，可勾选 **`All类型搜索扩展 (1B/2B/自定义)`**；该选项默认关闭，恢复原生模式后会还原 CE 原设置。
 5. 打开 **`Configure Memory Mapping`** 查看自动识别结果、启用可选区域或调整映射；可通过 **`Auto Address`** 预览当前识别结果。
 6. 如需配置未内置支持的模拟器，选择 **`Apply Emu Mapping [Manual Setup]`**，设置 Host/Guest 地址范围并保存手动方案。
 7. 如需恢复 CE 原生内存访问，可选择 **`Emulator Memory` → `Restore Native Memory Mode`**。

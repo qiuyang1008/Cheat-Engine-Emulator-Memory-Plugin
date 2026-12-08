@@ -61,16 +61,18 @@ Some of my happiest childhood memories are tied to playing Nintendo games. Emula
 - **Full-range boundary checks** — `EmuRPM` and `EmuWPM` validate the complete requested range, including overflow and region-end conditions, before translating the address. This prevents a single read or write request from silently spilling into an adjacent unmapped region.
 - **Read-only page write support** — on 64-bit Cheat Engine, selected supported read-only pages can use a temporary write-permission change followed by an attempt to restore the original protection. Restore failures are tracked for diagnostics.
 - **Thread-scoped native-memory bypass** — adapter-side host-memory inspection can bypass EmuRPM mapping on the calling thread. Nested calls are supported, without globally removing the memory hooks during normal adapter scans.
-- **Legacy 32-bit Guest pointer handling** — `EmuPtr32Mode` provides applicable 32-bit Guest pointer handling in 64-bit Cheat Engine, including ARM little-endian, MIPS little-endian and mirror normalization, and big-endian conversion. This is intended for legacy console layouts; ordinary 64-bit Switch pointers do not need it. Normalization uses heuristic rules with safeguards for selected common value patterns.
-- **Console-oriented value types** — provides `3 Bytes`, `2 Byte Big Endian`, `3 Byte Big Endian`, and `4 Byte Big Endian` custom value types. Adapters can select scan profiles and disable Fast Scan when a platform or value layout requires it.
+- **Legacy 32-bit Guest pointer handling** — `EmuPtr32Mode` provides applicable 32-bit Guest pointer handling in 64-bit Cheat Engine, including ARM little-endian, MIPS little-endian and mirror normalization, and big-endian conversion. This is intended for legacy console layouts; ordinary 64-bit Switch pointers do not need it. Normalization uses heuristic rules with safeguards for selected common value patterns. The configuration window provides an explicit **`32-bit Pointer Mode`** dropdown with `Auto [Active Mode]`, `Off`, `32-bit LE`, `32-bit MIPS LE (Mirror)`, and `32-bit Big Endian`. Adapter-driven mappings stay in `Auto` and display the active mode in real time; manual mappings can lock a mode and save it per process. Changes take effect immediately while a mapping is active.
+- **Console-oriented value types** — provides six custom value types: `3 Bytes`, `2 Byte Big Endian`, `3 Byte Big Endian`, `4 Byte Big Endian`, `Float Big Endian` (lossless 32-bit IEEE-754 big-endian float), and `Double Big Endian` (thread-safe pure-SSE 64-bit big-endian double bridged through CE's 32-bit float custom-type interface). A `Value Between` scan is recommended for high-precision decimals. Adapters can select scan profiles and disable Fast Scan when a platform or value layout requires it.
+- **Optional `'All'` scan expansion and live toggles** — the configuration window adds a global, unchecked-by-default **`Expand 'All' Scan (1B/2B/Custom)`** preference. When enabled, EmuRPM temporarily includes `Byte`, `2 Bytes`, and `Custom types` in CE's `All` scan only while an emulator mapping is active. It restores the user's original CE settings without loss when native mode is restored, the process changes to an ordinary process, the option is unchecked, or CE is reopened after an abnormal close. Bottom-bar extended value types, 32-bit pointer mode, Disable Fast Scan, and the `All` scan expansion all take effect immediately while a mapping is active, without clicking `Apply` again.
 - **Region-edge pointer handling** — with 32-bit pointer mode enabled in 64-bit CE, the mapper includes a narrow 4-byte pointer-read exception for the final four bytes of a mapped region. Other out-of-range reads remain rejected.
 
 ### Extensible, localized, and maintainable
 
+- **Modular core architecture** — a compact `autorun/emurpm.lua` entry point loads five isolated core modules under `autorun/emurpm/core/{i18n,hooks,types,mapper,ui}.lua`. The low-level API assembly hooks are isolated in `core/hooks.lua`; external adapter and language-pack interfaces remain fully compatible.
 - **Drop-in adapters** — add a Lua adapter under `autorun/emurpm/adapters/`; the core discovers and registers adapters that implement the adapter interface. No core-file edit is required for a normal adapter addition.
 - **Legacy script integration** — supports the `EmuBase`, `EmuAddr`, `EmuSize`, and `EmuNote` global-variable convention, plus the `applyGlobals()` injection entry point for existing or third-party Lua scripts.
 - **Drop-in language packs** — language files under `autorun/emurpm/lang/` are discovered dynamically. Language selection can follow the Cheat Engine interface language or Windows UI language, with English fallback and manual selection.
-- **User-controlled updater with integrity checks** — checks for updates without automatically downloading or overwriting files. When an update is requested, pending files are downloaded before installation and checked for Lua syntax, internal `VERSION` values, and SHA-256 hashes from the four-column manifest (`rel_path|version|category|sha256`). Digests use LF-normalized content. GitHub Raw is tried first, with jsDelivr as a fallback; GitHub Actions CI also verifies manifest hashes. Adapter and language-pack updates support hot reload, while core-engine updates require a Cheat Engine restart.
+- **User-controlled updater with integrity checks** — checks for updates without automatically downloading or overwriting files. When an update is requested, pending files are downloaded before installation and checked for Lua syntax, internal `VERSION` values, and SHA-256 hashes from the four-column manifest (`rel_path|version|category|sha256`). Digests use LF-normalized content. GitHub Raw is tried first, with jsDelivr as a fallback; GitHub Actions CI also verifies manifest hashes. `updater.lua` v2.0.0 creates missing subdirectories level by level, preferring `CreateDirectoryW` for Unicode paths with `lfs.mkdir` as a fallback, and includes `emurpm/core/*` in core restart detection. Adapter and language-pack updates support hot reload, while core-engine updates require a Cheat Engine restart.
 - **High-DPI configuration UI** — provides a custom-scrollbar region editor, status feedback, resolved-value labels, configurable window size, and 12–128 mapping rows. Debug logging is quiet by default and can be enabled from `About & Updates`.
 
 ## 🔍 How automatic address resolution works
@@ -133,7 +135,7 @@ For an unsupported process, select **Apply Emu Mapping [Manual Setup]** and crea
 2. Extract `emurpm.lua` and the `emurpm` folder directly into `Cheat Engine/autorun/`. If you use `Code → Download ZIP`, copy the contents of its `autorun/` folder into `Cheat Engine/autorun/`.
 3. Restart **Cheat Engine**. The **`Emulator Memory`** menu will appear in the top menu bar.
 
-> Users on v2.1.0 or earlier must manually download and overwrite with the latest Release ZIP once because the manifest format changed; after upgrading to v2.2+, the built-in SHA-256 updater works normally.
+> Users upgrading from v2.x or earlier to v3.0.0 must manually download and overwrite with the Release ZIP once because v3.0.0 introduces the new emurpm/core/ directory layout. Starting from v3.0.0, the built-in updater can automatically create new subdirectories for future updates.
 
 Expected directory layout:
 
@@ -142,6 +144,12 @@ Cheat Engine/autorun/
 ├── emurpm.lua
 └── emurpm/
     ├── updater.lua
+    ├── core/
+    │   ├── i18n.lua
+    │   ├── hooks.lua
+    │   ├── types.lua
+    │   ├── mapper.lua
+    │   └── ui.lua
     ├── lang/
     │   ├── en.lua
     │   └── zh_cn.lua
@@ -160,7 +168,7 @@ Cheat Engine/autorun/
 1. Start a supported emulator and attach Cheat Engine to its process.
 2. Select **`Emulator Memory` → `Apply Emu Mapping [Ready: <Emulator>]`** to start the adapter and apply its mapping.
 3. To activate mappings automatically when attaching to a process, enable **`Auto-apply mapping on process attach`** in **`Configure Memory Mapping`**.
-4. Scan values, open the Memory Viewer, trace pointer chains, or use supported console-native addresses.
+4. Scan values, open the Memory Viewer, trace pointer chains, or use supported console-native addresses. For 8/16-bit retro consoles or big-endian hosts, enable **`Expand 'All' Scan (1B/2B/Custom)`** to search with CE's `All` type; it is off by default, and restoring native mode restores the original CE settings.
 5. Open **`Configure Memory Mapping`** to inspect the detected regions, enable optional regions, or adjust a mapping. Use **`Auto Address`** to preview the adapter's current detection result.
 6. To configure an unsupported emulator, choose **`Apply Emu Mapping [Manual Setup]`**, define its Host/Guest ranges, and save the manual profile.
 7. To restore normal CE memory access, select **`Emulator Memory` → `Restore Native Memory Mode`**.

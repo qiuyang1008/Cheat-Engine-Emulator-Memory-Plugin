@@ -146,5 +146,5 @@ jobs:
           name: "${{ github.ref_name }}"
           generate_release_notes: true
           body: |
-            > **Upgrade Note**: Users on v2.1.0 or earlier must manually download and overwrite with this Release ZIP once (v2.2.0+ upgraded manifest.txt to a 4-column SHA-256 format).
+            > **Upgrade Note**: Users upgrading from v2.x or earlier to v3.0.0+ must manually download and overwrite with this Release ZIP once (v3.0.0 introduced the new emurpm/core/ modular layout; starting from v3.0.0, the built-in updater can automatically create new subdirectories).
           files: "${{ env.ZIP_NAME }}"

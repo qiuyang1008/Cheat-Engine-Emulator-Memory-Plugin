@@ -2,14 +2,14 @@
 -- EmuRPM Auto-Updater Module (GitHub + jsDelivr Dual-Source Fallback)
 -- Supports:
 --   1. Existing file updates (version compare: semver major.minor.patch)
---   2. Incremental new files (auto-detects brand-new adapters & language packs)
---   3. Non-blocking background thread check + Lua syntax pre-check + atomic replace
---   4. Hot-reload for adapters/lang packs; restart prompt for core engine updates
+--   2. Incremental new files & subdirectories (auto-creates missing folders via CreateDirectoryW / lfs)
+--   3. Non-blocking background thread check + strict 4-column SHA-256 + 3-stage rollback commit
+--   4. Hot-reload for adapters/lang packs; restart prompt for core engine (emurpm.lua, core/*, updater.lua)
 -- ============================================================================
 if not emurpm then return nil end
 
 local updater = {
-  VERSION = "1.2.0",
+  VERSION = "2.0.0",
   BRANCH  = "main",
   isBusy  = false
 }
@@ -97,7 +97,7 @@ local function compareSemver(vA, vB)
   return 0
 end
 
--- 安全路径白名单：仅允许 autorun/ 内部的相对 .lua 文件路径，杜绝路径穿越
+-- 安全路径白名单：仅允许 autorun/ 内部的 emurpm.lua 与 emurpm/ 子目录相对 .lua 文件
 local function isSafeRelLuaPath(relPath)
   if type(relPath) ~= "string" or relPath == "" then return false end
   if relPath:find("..", 1, true) or relPath:find(":", 1, true) then return false end
@@ -105,6 +105,55 @@ local function isSafeRelLuaPath(relPath)
   if not relPath:match("^[%w%._/%-]+%.lua$") then return false end
   if relPath ~= "emurpm.lua" and not relPath:match("^emurpm/") then return false end
   return true
+end
+
+-- 逐级创建缺失目录（必须在主线程调用）：优先 kernel32.CreateDirectoryW (100% 支持中文/Unicode)，兜底 lfs.mkdir
+local function createSingleDir(dirPath)
+  local okW = pcall(function()
+    local fn = getAddressSafe("kernel32.CreateDirectoryW", true)
+    if fn and fn ~= 0 and executeCodeLocalEx and createMemoryStream and writeStringLocal and writeBytesLocal then
+      local ms = createMemoryStream()
+      local okRun = pcall(function()
+        local bufSize = (#dirPath + 4) * 2
+        ms.Size = bufSize
+        local zeros = {}
+        for i = 1, bufSize do zeros[i] = 0 end
+        writeBytesLocal(ms.Memory, zeros)
+        writeStringLocal(ms.Memory, dirPath, true)
+        executeCodeLocalEx(fn, ms.Memory, 0)
+      end)
+      pcall(function() ms.destroy() end)
+      if okRun then return true end
+    end
+    error("fallback_lfs")
+  end)
+  if okW then return true end
+
+  local okLfs = pcall(function()
+    local lfs = require("lfs")
+    if lfs and lfs.mkdir then
+      lfs.mkdir(dirPath)
+    end
+  end)
+  return okLfs
+end
+
+local function ensureRelParentDirs(relPath)
+  local norm = tostring(relPath or ""):gsub("\\", "/")
+  local parts = {}
+  for seg in norm:gmatch("[^/]+") do
+    parts[#parts + 1] = seg
+  end
+  if #parts <= 1 then return end
+
+  local cur = emurpm.AUTORUN_DIR
+  if cur:sub(-1) == "\\" or cur:sub(-1) == "/" then
+    cur = cur:sub(1, -2)
+  end
+  for i = 1, #parts - 1 do
+    cur = cur .. "\\" .. parts[i]
+    createSingleDir(cur)
+  end
 end
 
 local function isHtmlOrErrorPage(body)
@@ -151,7 +200,7 @@ local function fetchRemoteText(repo, remotePath, validator)
   return nil, nil
 end
 
--- 解析纯文本清单 manifest.txt（每行: rel_path|version|category|sha256）
+-- 解析纯文本清单 manifest.txt（严格 4 列: rel_path|version|category|sha256）
 local function parseManifest(text)
   if type(text) ~= "string" then return nil end
   local entries = {}
@@ -288,19 +337,19 @@ local function reportThreadStartError(aboutForm, err)
   end
 end
 
--- 执行后台下载并原子替换（需用户确认后调用）
+-- 执行后台下载并三阶段事务原子替换（需用户确认后调用）
 local function downloadAndInstall(repo, pendingList, aboutForm)
   updater.isBusy = true
 
   local threadOk, threadErr = pcall(createThread, function()
     local ok, err = pcall(function()
-      local okCount     = 0
-      local failCount   = 0
-      local coreUpdated = false
-      local total       = #pendingList
-      local staged      = {}
-      local failures    = {}
-      local didRollback = false
+      local okCount          = 0
+      local failCount        = 0
+      local coreUpdated      = false
+      local total            = #pendingList
+      local staged           = {}
+      local failures         = {}
+      local didRollback      = false
       local rollbackErrCount = 0
 
       for idx, item in ipairs(pendingList) do
@@ -342,19 +391,26 @@ local function downloadAndInstall(repo, pendingList, aboutForm)
           end)
         else
           staged[#staged + 1] = {
-            item = item,
-            body = body:gsub("\r\n", "\n"),
+            item   = item,
+            body   = body:gsub("\r\n", "\n"),
             srcTag = srcTag
           }
         end
       end
 
       if failCount == 0 then
+        -- 落盘前在主线程为所有新增子目录逐级建文件夹（支持中文路径）
+        synchronize(function()
+          for _, entry in ipairs(staged) do
+            ensureRelParentDirs(entry.item.relPath)
+          end
+        end)
+
         for _, entry in ipairs(staged) do
           local fullPath = emurpm.AUTORUN_DIR .. entry.item.relPath:gsub("/", "\\")
           entry.fullPath = fullPath
-          entry.tmpPath = fullPath .. ".tmp"
-          entry.bakPath = fullPath .. ".bak"
+          entry.tmpPath  = fullPath .. ".tmp"
+          entry.bakPath  = fullPath .. ".bak"
         end
 
         local stage1Error = nil
@@ -439,8 +495,8 @@ local function downloadAndInstall(repo, pendingList, aboutForm)
 
             committed[#committed + 1] = {
               fullPath = entry.fullPath,
-              bakPath = entry.bakPath,
-              hadOld = hadOld
+              bakPath  = entry.bakPath,
+              hadOld   = hadOld
             }
           end
 
@@ -499,7 +555,10 @@ local function downloadAndInstall(repo, pendingList, aboutForm)
 
               local item = entry.item
               okCount = okCount + 1
-              if item.category == "core" or item.relPath == "emurpm.lua" or item.relPath == "emurpm/updater.lua" then
+              if item.category == "core"
+                 or item.relPath == "emurpm.lua"
+                 or item.relPath == "emurpm/updater.lua"
+                 or item.relPath:match("^emurpm/core/") then
                 coreUpdated = true
               end
               synchronize(function()
