@@ -4,7 +4,7 @@ if not emurpm then return nil end
 local adapter = {
   id       = "ppsspp",
   name     = "PPSSPP",
-  version  = "2.0.1",
+  version  = "2.1.0",
   priority = 50
 }
 
@@ -53,7 +53,8 @@ local state = {
   lastPid       = 0,
   staticBasePtr = 0,
   lastArenaBase = 0,
-  lastSig       = nil
+  lastSig       = nil,
+  lastTimerErr  = nil
 }
 
 local function clearSyms()
@@ -113,7 +114,7 @@ local function queryBaseViaWindowMessage()
   return nil, false
 end
 
-local function verifyPspArenaAndSize(arenaBase, rwMap)
+local function verifyPspArenaAndSize(arenaBase, rwMap, skipTitle)
   if not isValidPtr(arenaBase, true) then return nil end
 
   local scratchHost = arenaBase + PSP_VIRT_SCRATCHPAD
@@ -162,18 +163,20 @@ local function verifyPspArenaAndSize(arenaBase, rwMap)
   end
 
   local gameTitle = "PSP Game"
-  pcall(function()
-    if findWindow and getWindowCaption then
-      local hwnd = findWindow("PPSSPPWnd", nil)
-      if hwnd and hwnd ~= 0 then
-        local cap = getWindowCaption(hwnd)
-        if cap and cap ~= "" then
-          local sub = cap:match("%s+%-%s+(.+)$") or cap:match("%-%s*(.+)$")
-          if sub and sub ~= "" then gameTitle = sub end
+  if not skipTitle then
+    pcall(function()
+      if findWindow and getWindowCaption then
+        local hwnd = findWindow("PPSSPPWnd", nil)
+        if hwnd and hwnd ~= 0 then
+          local cap = getWindowCaption(hwnd)
+          if cap and cap ~= "" then
+            local sub = cap:match("%s+%-%s+(.+)$") or cap:match("%-%s*(.+)$")
+            if sub and sub ~= "" then gameTitle = sub end
+          end
         end
       end
-    end
-  end)
+    end)
+  end
 
   local userRamSize = is64MbMode and PSP_SIZE_USER_64M or PSP_SIZE_USER_32M
   local totalMb     = is64MbMode and 64 or 32
@@ -206,7 +209,7 @@ local function scanPpssppMemory(forceResync)
     end
 
     if currentArena == state.lastArenaBase then
-      local fastCheck = verifyPspArenaAndSize(currentArena, nil)
+      local fastCheck = verifyPspArenaAndSize(currentArena, nil, true)
       if fastCheck and fastCheck.sig == state.lastSig then
         return "unchanged"
       end
@@ -436,7 +439,16 @@ function adapter.start()
       adapter.pause()
       return
     end
-    pcall(adapter.scanOnce, false)
+    local ok, err = pcall(adapter.scanOnce, false)
+    if not ok then
+      local errStr = tostring(err)
+      if state.lastTimerErr ~= errStr then
+        state.lastTimerErr = errStr
+        emurpm.log(string.format("[EmuRPM] %s timer error: %s", adapter.name, errStr))
+      end
+    else
+      state.lastTimerErr = nil
+    end
   end
 end
 
@@ -455,6 +467,7 @@ function adapter.stop()
     state.timer = nil
   end
   state.isScanning    = false
+  state.lastTimerErr  = nil
   state.lastPid       = 0
   state.staticBasePtr = 0
   resetGameCache()

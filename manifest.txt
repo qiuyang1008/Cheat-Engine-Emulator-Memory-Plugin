@@ -2,14 +2,14 @@
 # Format: relative_path_under_autorun|version|category|sha256
 # Categories: core | lang | adapter
 
-emurpm.lua|2.2.2|core|f1a7564bc55c1ca06f9d6b922b57095b1cef56601345a29f29ccc5323a8d81e2
-emurpm/updater.lua|1.1.2|core|4d85a3a5f0fff55251529916eb37a7685a64e95dd4218cc31548ccd1c6d9428e
+emurpm.lua|2.3.0|core|b3d2a3fad3e0651037dd6ed5febf334db21573b89f603956894f245a21fa92a7
+emurpm/updater.lua|1.2.0|core|11e8cb5a817a48e86724bbf4396a8b9e39b225ae4953e65b276693aff2a37644
 emurpm/lang/en.lua|1.1.0|lang|48dbc8937bb1056118ae70ab5b9f11f3f43335f2eab7cd8fb6502c429fa44d11
 emurpm/lang/zh_cn.lua|1.1.0|lang|f51885843ddb127d466af0a964e324f6c85259f78697b968a14b585c1ad1e0fd
-emurpm/adapters/azahar.lua|2.0.1|adapter|f94f43332df7220bfa1d8a66fd67f2fd4b8bfaabe49f58a0605b18852b969ec6
-emurpm/adapters/eden.lua|2.0.2|adapter|59f60de2568363c7dcfd3702fd234aaf0f6c03d7151d0fca92b8ec439e654e15
-emurpm/adapters/melonds.lua|2.0.1|adapter|e40f1bcdc4b444f0d33424093716f32799282a0e563b6b900b60bc6d0a39df05
-emurpm/adapters/mesen.lua|2.0.2|adapter|9effa80c8cb172fba433f94e2d8fae626557af811502c07361bff1b1a976dc71
-emurpm/adapters/ppsspp.lua|2.0.1|adapter|ab0b4696b727dcb714e2f1d5f6b7517b55accaa2417612b6acdf86831e01bce9
-emurpm/adapters/ryubing.lua|2.0.1|adapter|c833950cc6d59c6572d8005e3a74c8b46940fd74e2708a3210a4c0b8a4b18708
-emurpm/adapters/snes9x.lua|2.0.1|adapter|b3e43880b55a03029a3a62ec82113fae6f63f7fa8a3c71cd9757d52fba3183f6
+emurpm/adapters/azahar.lua|2.1.0|adapter|fbe06ff4110135eba04d13d0cb5b9b3611a67509c27dd31cb3b45e56d4aa4bd6
+emurpm/adapters/eden.lua|2.1.0|adapter|8a0dbcb1fd237fbe994e494d45614b2fd13f8763fb9665f09c7f203d7b772491
+emurpm/adapters/melonds.lua|2.1.0|adapter|81fe7cbe87ab2ad03241bda231ddab10423d1349249d390cdbd69fb5d3637a59
+emurpm/adapters/mesen.lua|2.0.3|adapter|43136475a9f1883ee29103b7f7bc59ebf73dc6bebe9c311ea06dfc2342bec836
+emurpm/adapters/ppsspp.lua|2.1.0|adapter|b45420befeb426024462c4e8e5665f4aa00b5fcde12319805bd5de8e83ca6747
+emurpm/adapters/ryubing.lua|2.1.0|adapter|9179787a8513a36e862690beead4f8853c1c4713013df79ec5a43b6da4871f1d
+emurpm/adapters/snes9x.lua|2.1.0|adapter|6573885535f7c6c340ba37dcd1671a6ba1404dac125b090460bd6ce83641356a

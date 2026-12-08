@@ -12,7 +12,7 @@ local CUSTOM_HEAP_MERGE_GAP = ""
 local adapter = {
   id       = "ryubing",
   name     = "Ryubing",
-  version  = "2.0.1",
+  version  = "2.1.0",
   priority = 50
 }
 
@@ -60,11 +60,42 @@ local state = {
   customGapBytes    = nil,
   customGapDesc     = nil,
   tickCounter       = 0,
+  lastTimerErr      = nil,
+  idleMisses        = 0,
+  idleTick          = 0,
   lastDiagMsg       = "",
   maxHeapReg        = 8,
   maxAliasReg       = 8,
   maxSubSdkReg      = 4
 }
+
+local IDLE_BACKOFF_DIV = 3
+
+local function isIdleState()
+  return state.lastMainHost == 0
+end
+
+local function resetIdleBackoff()
+  state.idleMisses = 0
+  state.idleTick = 0
+end
+
+local function shouldSkipIdleScan(previewOnly)
+  if (not previewOnly) and isIdleState() and state.idleMisses >= 2 then
+    state.idleTick = state.idleTick + 1
+    return (state.idleTick % IDLE_BACKOFF_DIV) ~= 0
+  end
+  return false
+end
+
+local function updateIdleBackoff(previewOnly, action, wasLocked)
+  if previewOnly then return end
+  if action == "sync" or action == "unchanged" or (action == "closed" and wasLocked) then
+    resetIdleBackoff()
+  elseif isIdleState() then
+    state.idleMisses = state.idleMisses + 1
+  end
+end
 
 -- ==================== 0. 按需分配 / 释放 x64 高速内存岛遍历汇编器 ====================
 local function ensureFastScanner()
@@ -531,7 +562,7 @@ end
 local function resolveGuestNsoBase(hostBase, totalSize, mod0Off, dynOff, modObjOff)
   local dynRel    = mod0Off + dynOff
   local modObjRel = mod0Off + modObjOff
-  if modObjRel > 0 and (modObjRel + 0x68) <= totalSize then
+  if modObjRel > 0 and (modObjRel + 0x70) <= totalSize then
     local roAddr = hostBase + modObjRel
     for off = 0x08, 0x58, 8 do
       local qBase = readQword(roAddr + off)
@@ -1157,8 +1188,10 @@ function adapter.scanOnce(previewOnly)
   local curPid = getOpenedProcessID()
   if curPid == 0 or (not targetIs64Bit()) then
     if not previewOnly then
+      local wasLocked = state.lastMainHost ~= 0
       handleGameClosed()
       state.lastPid = 0
+      updateIdleBackoff(false, wasLocked and "closed" or nil, wasLocked)
     end
     return 0
   end
@@ -1167,20 +1200,32 @@ function adapter.scanOnce(previewOnly)
       handleGameClosed()
       resetCache()
       state.lastPid = 0
+      resetIdleBackoff()
       return 0
     end
     resetCache()
     state.lastPid = curPid
+    if not previewOnly then resetIdleBackoff() end
   end
 
+  if shouldSkipIdleScan(previewOnly) then return 0 end
+
   if previewOnly then initCustomHeapMergeGap() end
-  ensureFastScanner()
+  local wasLocked = state.lastMainHost ~= 0
+  local scannerOk, scannerErr = pcall(ensureFastScanner)
+  if not scannerOk then
+    state.isScanning = false
+    updateIdleBackoff(previewOnly, nil, wasLocked)
+    emurpm.log(string.format("[EmuRPM] %s fast scanner initialization failed: %s", adapter.name, tostring(scannerErr)))
+    return 0
+  end
 
   state.isScanning = true
   local ok, action, emuRegions, mainHost, mod0Off, newCoreSig, info = pcall(withNativeMemory, function()
     return scanRyuMemory(previewOnly == true)
   end)
   state.isScanning = false
+  updateIdleBackoff(previewOnly, ok and action or nil, wasLocked)
 
   -- 若仅在配置窗口点过预览且尚未启动为活跃适配器，预览完毕顺手释放 262KB 汇编扫描器
   if previewOnly and emurpm.activeAdapter ~= adapter then
@@ -1241,6 +1286,7 @@ function adapter.start()
   initCustomHeapMergeGap()
   ensureFastScanner()
   resetCache()
+  resetIdleBackoff()
   state.lastPid = getOpenedProcessID()
   adapter.scanOnce(false)
 
@@ -1253,13 +1299,22 @@ function adapter.start()
     state.timer = nil
   end
   state.timer = createTimer(getMainForm())
-  state.timer.Interval = 2000
+  state.timer.Interval = 1500
   state.timer.OnTimer = function()
     if emurpm.activeAdapter ~= adapter then
       adapter.pause()
       return
     end
-    pcall(adapter.scanOnce, false)
+    local ok, err = pcall(adapter.scanOnce, false)
+    if not ok then
+      local errStr = tostring(err)
+      if state.lastTimerErr ~= errStr then
+        state.lastTimerErr = errStr
+        emurpm.log(string.format("[EmuRPM] %s timer error: %s", adapter.name, errStr))
+      end
+    else
+      state.lastTimerErr = nil
+    end
   end
 end
 
@@ -1278,6 +1333,8 @@ function adapter.stop()
     state.timer = nil
   end
   state.isScanning = false
+  state.lastTimerErr = nil
+  resetIdleBackoff()
   state.lastPid    = 0
   resetCache()
   clearSyms()

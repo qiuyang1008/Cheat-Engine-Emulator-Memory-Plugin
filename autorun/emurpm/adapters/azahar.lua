@@ -4,7 +4,7 @@ if not emurpm then return nil end
 local adapter = {
   id       = "azahar",
   name     = "Azahar",
-  version  = "2.0.1",
+  version  = "2.1.0",
   priority = 50
 }
 
@@ -14,10 +14,11 @@ local regSym           = emurpm.regSym
 local T                = emurpm.T
 local TF               = emurpm.TF
 local log              = emurpm.log
+local MAX_HOST_ADDR_64 = emurpm.MAX_HOST_ADDR_64 or 0x00007FFFFFFF0000
 
 -- 3DS 页表与 FCRAM 严格 64 位宿主机指针范围校验
 local function isValidPtr(addr)
-  return addr ~= nil and addr > 0x10000000 and addr < 0x00007FFFFFFFFFFF
+  return addr ~= nil and addr > 0x10000000 and addr < MAX_HOST_ADDR_64
 end
 
 -- 3DS 扫描配置 (32位 ARM11 小端对齐架构，保持 FastScan，显式指定 ptrMode = 1)
@@ -47,11 +48,42 @@ local state = {
   lastCodeEntry = 0,
   lastCoreSig   = nil,
   tickCounter   = 0,
+  lastTimerErr  = nil,
+  idleMisses    = 0,
+  idleTick      = 0,
   maxCodeReg    = 8,
   maxHeapReg    = 16,
   maxLinearReg  = 8,
   maxCroReg     = 8
 }
+
+local IDLE_BACKOFF_DIV = 3
+
+local function isIdleState()
+  return state.lastPtBase == 0
+end
+
+local function resetIdleBackoff()
+  state.idleMisses = 0
+  state.idleTick = 0
+end
+
+local function shouldSkipIdleScan(previewOnly)
+  if (not previewOnly) and isIdleState() and state.idleMisses >= 2 then
+    state.idleTick = state.idleTick + 1
+    return (state.idleTick % IDLE_BACKOFF_DIV) ~= 0
+  end
+  return false
+end
+
+local function updateIdleBackoff(previewOnly, action, wasLocked)
+  if previewOnly then return end
+  if action == "sync" or action == "unchanged" or (action == "closed" and wasLocked) then
+    resetIdleBackoff()
+  elseif isIdleState() then
+    state.idleMisses = state.idleMisses + 1
+  end
+end
 
 local function clearSyms()
   for _, s in ipairs(BASE_SYMS) do
@@ -101,12 +133,13 @@ local function extractPageTableSegments(ptBase, startPage, endPage, maxZeroBridg
   while p <= endPage do
     local count = math.min(chunkPages, endPage - p + 1)
     local b = readBytes(ptBase + p * 8, count * 8, true)
-    if b then
-      for i = 0, count - 1 do
+    if type(b) == "table" and #b >= 8 then
+      local actualCount = math.min(count, math.floor(#b / 8))
+      for i = 0, actualCount - 1 do
         local off = i * 8 + 1
         if b[off + 7] == 0 and (b[off + 3] ~= 0 or b[off + 4] ~= 0 or b[off + 5] ~= 0 or b[off + 6] ~= 0) then
           local ptr = readU64FromBytes(b, off)
-          if ptr > 0x10000000 and ptr < 0x00007FFFFFFFFFFF then
+          if ptr > 0x10000000 and ptr < MAX_HOST_ADDR_64 then
             local pageIdx = p + i
             if currSeg then
               local gapPages     = pageIdx - currSeg.endPage
@@ -555,8 +588,10 @@ function adapter.scanOnce(previewOnly)
   local curPid = getOpenedProcessID()
   if curPid == 0 or (not targetIs64Bit()) then
     if not previewOnly then
+      local wasLocked = state.lastPtBase ~= 0
       handleGameClosed()
       state.lastPid = 0
+      updateIdleBackoff(false, wasLocked and "closed" or nil, wasLocked)
     end
     return 0
   end
@@ -565,17 +600,23 @@ function adapter.scanOnce(previewOnly)
       handleGameClosed()
       resetCache()
       state.lastPid = 0
+      resetIdleBackoff()
       return 0
     end
     resetCache()
     state.lastPid = curPid
+    if not previewOnly then resetIdleBackoff() end
   end
 
+  if shouldSkipIdleScan(previewOnly) then return 0 end
+
+  local wasLocked = state.lastPtBase ~= 0
   state.isScanning = true
   local ok, action, emuRegions, ptBase, codeHost, codeEntry, newCoreSig, info = pcall(withNativeMemory, function()
     return scanAzaharMemory(previewOnly == true)
   end)
   state.isScanning = false
+  updateIdleBackoff(previewOnly, ok and action or nil, wasLocked)
 
   if not ok then
     log(T("log_adapter_error", adapter.name, tostring(action)))
@@ -626,6 +667,7 @@ function adapter.start()
   end
 
   resetCache()
+  resetIdleBackoff()
   state.lastPid = getOpenedProcessID()
   adapter.scanOnce(false)
 
@@ -644,7 +686,16 @@ function adapter.start()
       adapter.pause()
       return
     end
-    pcall(adapter.scanOnce, false)
+    local ok, err = pcall(adapter.scanOnce, false)
+    if not ok then
+      local errStr = tostring(err)
+      if state.lastTimerErr ~= errStr then
+        state.lastTimerErr = errStr
+        emurpm.log(string.format("[EmuRPM] %s timer error: %s", adapter.name, errStr))
+      end
+    else
+      state.lastTimerErr = nil
+    end
   end
 end
 
@@ -663,6 +714,8 @@ function adapter.stop()
     state.timer = nil
   end
   state.isScanning = false
+  state.lastTimerErr = nil
+  resetIdleBackoff()
   state.lastPid    = 0
   resetCache()
   clearSyms()

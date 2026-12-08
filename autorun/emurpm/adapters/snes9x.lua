@@ -4,7 +4,7 @@ if not emurpm then return nil end
 local adapter = {
   id       = "snes9x",
   name     = "Snes9x",
-  version  = "2.0.1",
+  version  = "2.1.0",
   priority = 50
 }
 
@@ -44,8 +44,43 @@ local state = {
   isScanning = false,
   lastPid    = 0,
   mapBase    = 0,
-  lastSig    = nil
+  lastSig    = nil,
+  lastTimerErr = nil,
+  idleMisses = 0,
+  idleTick   = 0
 }
+
+local IDLE_BACKOFF_DIV = 4
+
+local function isIdleState()
+  return state.mapBase == 0 or state.lastSig == nil
+end
+
+local function wasGameLocked()
+  return state.mapBase ~= 0 and state.lastSig ~= nil
+end
+
+local function resetIdleBackoff()
+  state.idleMisses = 0
+  state.idleTick = 0
+end
+
+local function shouldSkipIdleScan(previewOnly)
+  if (not previewOnly) and isIdleState() and state.idleMisses >= 2 then
+    state.idleTick = state.idleTick + 1
+    return (state.idleTick % IDLE_BACKOFF_DIV) ~= 0
+  end
+  return false
+end
+
+local function updateIdleBackoff(previewOnly, action, wasLocked)
+  if previewOnly then return end
+  if action == "sync" or action == "unchanged" or (action == "closed" and wasLocked) then
+    resetIdleBackoff()
+  elseif isIdleState() then
+    state.idleMisses = state.idleMisses + 1
+  end
+end
 
 local function getPtrWidth()
   return targetIs64Bit() and 8 or 4
@@ -644,9 +679,11 @@ function adapter.scanOnce(previewOnly)
   local curPid = getOpenedProcessID()
   if curPid == 0 then
     if not previewOnly then
+      local wasLocked = wasGameLocked()
       handleGameClosed()
       state.lastPid = 0
       state.mapBase = 0
+      updateIdleBackoff(false, wasLocked and "closed" or nil, wasLocked)
     end
     return 0
   end
@@ -655,18 +692,24 @@ function adapter.scanOnce(previewOnly)
       handleGameClosed()
       state.mapBase = 0
       state.lastPid = 0
+      resetIdleBackoff()
       return 0
     end
     state.lastSig = nil
     state.mapBase = 0
     state.lastPid = curPid
+    if not previewOnly then resetIdleBackoff() end
   end
 
+  if shouldSkipIdleScan(previewOnly) then return 0 end
+
+  local wasLocked = wasGameLocked()
   state.isScanning = true
   local ok, action, emuRegions, newSig, info = pcall(withNativeMemory, function()
     return scanSnes9xMemory(previewOnly == true)
   end)
   state.isScanning = false
+  updateIdleBackoff(previewOnly, ok and action or nil, wasLocked)
 
   if not ok then
     log(T("log_adapter_error", adapter.name, tostring(action)))
@@ -710,6 +753,7 @@ function adapter.start()
   end
 
   state.lastSig = nil
+  resetIdleBackoff()
   if getOpenedProcessID() ~= state.lastPid then
     state.mapBase = 0
     state.lastPid = getOpenedProcessID()
@@ -731,7 +775,16 @@ function adapter.start()
       adapter.pause()
       return
     end
-    pcall(adapter.scanOnce, false)
+    local ok, err = pcall(adapter.scanOnce, false)
+    if not ok then
+      local errStr = tostring(err)
+      if state.lastTimerErr ~= errStr then
+        state.lastTimerErr = errStr
+        emurpm.log(string.format("[EmuRPM] %s timer error: %s", adapter.name, errStr))
+      end
+    else
+      state.lastTimerErr = nil
+    end
   end
 end
 
@@ -750,6 +803,8 @@ function adapter.stop()
     state.timer = nil
   end
   state.isScanning = false
+  state.lastTimerErr = nil
+  resetIdleBackoff()
   state.lastPid    = 0
   state.mapBase    = 0
   state.lastSig    = nil

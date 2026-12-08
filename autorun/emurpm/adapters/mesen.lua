@@ -4,7 +4,7 @@ if not emurpm then return nil end
 local adapter = {
   id       = "mesen",
   name     = "Mesen",
-  version  = "2.0.2",
+  version  = "2.0.3",
   priority = 50
 }
 
@@ -57,7 +57,8 @@ local state = {
   consoleName    = "None",
   lastRam        = 0,
   lastSlotAddr   = 0,
-  lastClusterSig = nil
+  lastClusterSig = nil,
+  lastTimerErr   = nil
 }
 
 local function clearConsoleSyms()
@@ -853,7 +854,16 @@ function adapter.start()
       adapter.pause()
       return
     end
-    pcall(adapter.scanOnce, false)
+    local ok, err = pcall(adapter.scanOnce, false)
+    if not ok then
+      local errStr = tostring(err)
+      if state.lastTimerErr ~= errStr then
+        state.lastTimerErr = errStr
+        emurpm.log(string.format("[EmuRPM] %s timer error: %s", adapter.name, errStr))
+      end
+    else
+      state.lastTimerErr = nil
+    end
   end
 end
 
@@ -872,6 +882,7 @@ function adapter.stop()
     state.timer = nil
   end
   state.isScanning     = false
+  state.lastTimerErr   = nil
   state.lastPid        = 0
   state.globalAddr     = nil
   state.coreFailCount  = 0

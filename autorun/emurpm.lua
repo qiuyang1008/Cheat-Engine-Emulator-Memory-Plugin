@@ -10,7 +10,7 @@
 -- ============================================================================
 
 emurpm = emurpm or {}
-emurpm.VERSION = "2.2.2"
+emurpm.VERSION = "2.3.0"
 emurpm.META = {
   author = "Riki",
   github = "https://github.com/qiuyang1008/Cheat-Engine-Emulator-Memory-Plugin",
@@ -20,6 +20,8 @@ emurpm.META = {
 emurpm.DEFAULT_MAX_REGIONS = 12
 emurpm.VISIBLE_ROWS        = 12
 emurpm.HARD_MAX_REGIONS    = 128
+emurpm.MAX_HOST_ADDR_64    = 0x00007FFFFFFF0000
+emurpm.MAX_HOST_ADDR_32    = 0x7FFF0000
 emurpm.MAX_REGIONS         = 12
 emurpm.scrollOffset        = 0
 emurpm.isDraggingScroll    = false
@@ -327,9 +329,9 @@ function emurpm.isValidPtr(addr, is64)
   if addr == nil then return false end
   if is64 == nil then is64 = targetIs64Bit() end
   if is64 then
-    return addr > 0x10000 and addr < 0x00007FFFFFFF0000
+    return addr > 0x10000 and addr < emurpm.MAX_HOST_ADDR_64
   else
-    return addr > 0x10000 and addr < 0x7FFF0000
+    return addr > 0x10000 and addr < emurpm.MAX_HOST_ADDR_32
   end
 end
 
@@ -354,7 +356,7 @@ function emurpm.readU64FromBytes(b, idx)
 end
 
 function emurpm.regSym(name, addr)
-  if addr ~= nil and addr >= 0 and addr < 0x00007FFFFFFF0000 then
+  if addr ~= nil and addr >= 0 and addr < emurpm.MAX_HOST_ADDR_64 then
     pcall(registerSymbol, name, addr, true)
   else
     pcall(unregisterSymbol, name)
@@ -880,7 +882,13 @@ function emurpm.parseEmuValue(str, depth)
       local fn = load("return " .. str, "=emurpm_expr", "t", safeEnv)
       if fn then
         local ok, val = pcall(fn)
-        if ok and type(val) == "number" then return val end
+        if ok and type(val) == "number" and val == val and val ~= math.huge and val ~= -math.huge and val >= 0 then
+          local intVal = math.tointeger(val)
+          if intVal ~= nil then return intVal end
+          local floored = math.floor(val)
+          local asInt = math.tointeger(floored)
+          if asInt ~= nil then return asInt end
+        end
       end
     end
   end
@@ -1310,7 +1318,7 @@ function emurpm.syncAdapterRegions(adapter, regionList, scanOpts, previewOnly)
   EmuTypeBE3    = (opts.be3 == true)
   EmuTypeBE4    = (opts.be4 == true)
   EmuNoFastScan = (opts.noFastScan == true)
-  EmuPtrMode    = (opts.ptrMode ~= nil) and opts.ptrMode or 0
+  EmuPtrMode    = opts.ptrMode
 
   local slot = 0
   for _, r in ipairs(regionList or {}) do
@@ -1534,7 +1542,7 @@ function emurpm.buildEmuForm()
 
   local cbType3B = createCheckBox(frmEmuMemory)
   cbType3B.Caption = "3 Bytes"
-  cbType3B.Checked = true
+  cbType3B.Checked = false
   cbType3B.OnClick = emurpm.markManualDirty
   frmEmuMemory.cbType3B = cbType3B
 
@@ -1558,7 +1566,7 @@ function emurpm.buildEmuForm()
 
   local cbNoFastScan = createCheckBox(frmEmuMemory)
   cbNoFastScan.Caption = emurpm.T("cb_no_fastscan")
-  cbNoFastScan.Checked = true
+  cbNoFastScan.Checked = false
   cbNoFastScan.OnClick = emurpm.markManualDirty
   frmEmuMemory.cbNoFastScan = cbNoFastScan
 
@@ -1888,10 +1896,6 @@ function emurpm.buildEmuForm()
       frmEmuMemory.maxThumbTravel = 0
     end
 
-    if frmEmuMemory.Visible and (not emurpm.isBuildingForm) then
-      emurpm.saveWindowSize()
-    end
-
     isRelayouting = false
   end
 
@@ -1940,9 +1944,11 @@ end
 if windows_ReadProcessMemory then
   if getAddressSafe("EmuRPM", true) ~= nil then
     if onAPIPointerChange then onAPIPointerChange(nil) end
-    setAPIPointer(1, windows_ReadProcessMemory)
-    setAPIPointer(2, windows_WriteProcessMemory)
-    setAPIPointer(3, windows_VirtualQueryEx)
+    if windows_ReadProcessMemory then
+      setAPIPointer(1, windows_ReadProcessMemory)
+      setAPIPointer(2, windows_WriteProcessMemory)
+      setAPIPointer(3, windows_VirtualQueryEx)
+    end
   end
 end
 
@@ -3033,10 +3039,10 @@ function emurpm.refreshResolvedLabels()
   emurpm.ensureGroupRows(emurpm.MAX_REGIONS)
   emurpm.syncAllCheckboxStates()
 
-  local maxHostAddr = 0x7FFFFFFF0000
+  local maxHostAddr = emurpm.MAX_HOST_ADDR_64
   pcall(function()
     if getOpenedProcessID() ~= 0 and (not targetIs64Bit()) then
-      maxHostAddr = 0x7FFF0000
+      maxHostAddr = emurpm.MAX_HOST_ADDR_32
     end
   end)
 
@@ -3234,15 +3240,18 @@ function emurpm.restoreNativeMode(keepAdapter)
   if not keepAdapter then
     emurpm.stopActiveAdapter()
     emurpm.runMode = "idle"
+    emurpm.forcedPtrMode = nil
   end
 
   if onAPIPointerChange then
     onAPIPointerChange(nil)
   end
 
-  setAPIPointer(1, windows_ReadProcessMemory)
-  setAPIPointer(2, windows_WriteProcessMemory)
-  setAPIPointer(3, windows_VirtualQueryEx)
+  if windows_ReadProcessMemory then
+    setAPIPointer(1, windows_ReadProcessMemory)
+    setAPIPointer(2, windows_WriteProcessMemory)
+    setAPIPointer(3, windows_VirtualQueryEx)
+  end
 
   local countAddr = getAddressSafe("EmuRegionCount", true)
   if countAddr then writeIntegerLocal(countAddr, 0) end
@@ -3283,9 +3292,11 @@ function emurpm.emuSetAddress(sender, opts)
     onAPIPointerChange(nil)
   end
 
-  setAPIPointer(1, windows_ReadProcessMemory)
-  setAPIPointer(2, windows_WriteProcessMemory)
-  setAPIPointer(3, windows_VirtualQueryEx)
+  if windows_ReadProcessMemory then
+    setAPIPointer(1, windows_ReadProcessMemory)
+    setAPIPointer(2, windows_WriteProcessMemory)
+    setAPIPointer(3, windows_VirtualQueryEx)
+  end
 
   local highestGlobal = emurpm.detectHighestGlobalSlot()
   if highestGlobal > emurpm.MAX_REGIONS then
@@ -3319,8 +3330,12 @@ function emurpm.emuSetAddress(sender, opts)
     return a.virtBase < b.virtBase
   end)
 
-  local regionsBaseAddr = getAddress("EmuRegions", true)
-  local countAddr       = getAddress("EmuRegionCount", true)
+  local regionsBaseAddr = getAddressSafe("EmuRegions", true)
+  local countAddr       = getAddressSafe("EmuRegionCount", true)
+  if not regionsBaseAddr or regionsBaseAddr == 0 or not countAddr or countAddr == 0 then
+    emurpm.log("[EmuRPM] Hook symbols missing; please reload emurpm.lua.")
+    return
+  end
   local ptr32Addr       = getAddressSafe("EmuPtr32Mode", true)
 
   local ptrModeVal = 0
@@ -3616,7 +3631,7 @@ function emurpm.runAutoAddressPreview()
     return
   end
 
-  if emurpm.activeAdapter == emurpm.matchedAdapter
+  if emurpm.activeAdapter ~= nil
      and (emurpm.runMode == "adapter_active" or emurpm.runMode == "adapter_wait") then
     emurpm.pausedForPreview = true
   else
@@ -3663,6 +3678,7 @@ function emurpm.handleFormApplyClick(sender)
     emurpm.runMode = "adapter_manual"
   else
     emurpm.runMode = "manual_active"
+    emurpm.forcedPtrMode = nil
     if (not emurpm.matchedAdapter) and emurpm.currentProcKey ~= "" and emurpm.formHasAnyRow() then
       emurpm.saveManualProfile(emurpm.currentProcKey)
     end
@@ -3686,6 +3702,7 @@ function emurpm.handleApplyMenuClick()
   else
     if emurpm.formHasAnyRow() then
       emurpm.runMode = "manual_active"
+      emurpm.forcedPtrMode = nil
       emurpm.emuSetAddress()
     else
       emurpm.openConfigForm()
@@ -3704,11 +3721,11 @@ function emurpm.openConfigForm()
   frmEmuMemory.bringToFront()
 end
 
-function emurpm.detectMatchedAdapter()
+function emurpm.detectMatchedAdapter(procKey)
   local pid = getOpenedProcessID()
   if not pid or pid == 0 then return nil end
 
-  local procKey = emurpm.getCurrentProcessKey()
+  procKey = procKey or emurpm.getCurrentProcessKey()
   local is64    = targetIs64Bit()
 
   -- Pass 1: 仅凭进程名快速匹配，不阻塞等待 SymbolHandler 的 enumModules()
@@ -3800,7 +3817,7 @@ function emurpm.onProcessChanged()
   end
 
   emurpm.currentProcKey = emurpm.getCurrentProcessKey()
-  emurpm.matchedAdapter = emurpm.detectMatchedAdapter()
+  emurpm.matchedAdapter = emurpm.detectMatchedAdapter(emurpm.currentProcKey)
   emurpm.runMode        = "idle"
 
   local autoApply = (frmEmuMemory and frmEmuMemory.cbAutoActivate and frmEmuMemory.cbAutoActivate.Checked)
@@ -4128,10 +4145,12 @@ end
 
 function emurpm.rebuildLanguageSubmenu()
   if not emurpm.miLang then return end
-  while emurpm.miLang.Count > 0 do
-    local child = emurpm.miLang.Item[0]
-    emurpm.miLang.delete(0)
-    pcall(function() child.destroy() end)
+  if emurpm.miLang.clear then
+    emurpm.miLang.clear()
+  else
+    while emurpm.miLang.Count > 0 do
+      emurpm.miLang.delete(0)
+    end
   end
 
   local miAuto = createMenuItem(MainFormRef.Menu)
@@ -4164,7 +4183,7 @@ function emurpm.buildMainMenu()
 
   local mi = createMenuItem(MainFormRef.Menu)
   mi.Caption = emurpm.T("menu_root")
-  MainFormRef.Menu.Items.insert(MainFormRef.Menu.Items.Count - 1, mi)
+  MainFormRef.Menu.Items.insert(math.max(0, MainFormRef.Menu.Items.Count - 1), mi)
   emurpm.menuItem = mi
 
   -- 第 1 项：应用模拟映射 [智能状态]
@@ -4240,12 +4259,20 @@ function emurpm.loadOptionalUpdater()
 end
 
 function emurpm.reloadPlugins()
+  local preserveManualForm = (emurpm.formSource == "manual" and emurpm.formDirtyManual)
   emurpm.loadLanguagePacks()
   emurpm.resolveActiveLang()
   emurpm.loadAdapters()
   emurpm.loadOptionalUpdater()
   emurpm.applyUITranslations()
-  emurpm.onProcessChanged()
+  if preserveManualForm then
+    emurpm.currentProcKey = emurpm.getCurrentProcessKey()
+    emurpm.matchedAdapter = emurpm.detectMatchedAdapter(emurpm.currentProcKey)
+    if emurpm.refreshResolvedLabels then emurpm.refreshResolvedLabels() end
+    emurpm.updateStatusUI()
+  else
+    emurpm.onProcessChanged()
+  end
 end
 
 -- 启动初始化流程
