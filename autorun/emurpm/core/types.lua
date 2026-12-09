@@ -5,7 +5,7 @@
 -- ============================================================================
 if not emurpm then return nil end
 
-local VERSION = "3.0.0"
+local VERSION = "3.0.1"
 
 local ctx = emurpm._ctx or {}
 local MainFormRef = ctx.MainFormRef or getMainForm()
@@ -498,71 +498,82 @@ emurpm.fastScanGuardTimer.Interval = 200
 emurpm.fastScanGuardTimer.OnTimer = enforceFastScanGuard
 
 -- ==================== 3. All 类型搜索扩展的无损接管、即时切换与崩溃自愈 ====================
-local function ceSettingIsEnabled(value)
-  return value == "1" or value == 1 or value == true
+local function readCeAllScanFlags()
+  local ok, flags = pcall(function()
+    if not getSettings then error("getSettings unavailable") end
+    local ceReg = getSettings()
+    if not ceReg then error("CE settings unavailable") end
+    local function isOn(v)
+      return v == "1" or v == 1 or v == true
+    end
+    return {
+      byte   = isOn(ceReg.Value["AllByte"]),
+      word   = isOn(ceReg.Value["AllWord"]),
+      custom = isOn(ceReg.Value["AllCustom"])
+    }
+  end)
+  if ok and type(flags) == "table" then
+    return true, flags
+  end
+  return false, nil
 end
 
-local function readCeAllScanFlags()
-  local formFlags = nil
+local function syncCeSettingsFormAllCheckboxes(b, w, c)
   pcall(function()
     if not getSettingsForm then return end
     local sf = getSettingsForm()
-    if not sf or not sf.cbAllByte or not sf.cbAllWord or not sf.cbAllCustom then return end
-    local byte = sf.cbAllByte.Checked
-    local word = sf.cbAllWord.Checked
-    local custom = sf.cbAllCustom.Checked
-    if type(byte) == "boolean" and type(word) == "boolean" and type(custom) == "boolean" then
-      formFlags = { byte = byte, word = word, custom = custom }
-    end
+    if not sf then return end
+    if sf.cbAllByte then sf.cbAllByte.Checked = b end
+    if sf.cbAllWord then sf.cbAllWord.Checked = w end
+    if sf.cbAllCustom then sf.cbAllCustom.Checked = c end
   end)
-  if formFlags then return formFlags end
-
-  local regFlags = { byte = false, word = false, custom = false }
-  pcall(function()
-    local ceReg = getSettings and getSettings() or nil
-    if not ceReg or not ceReg.Value then return end
-    regFlags.byte = ceSettingIsEnabled(ceReg.Value["AllByte"])
-    regFlags.word = ceSettingIsEnabled(ceReg.Value["AllWord"])
-    regFlags.custom = ceSettingIsEnabled(ceReg.Value["AllCustom"])
-  end)
-  return regFlags
 end
 
 function emurpm.setAllScanExtState(enableExt)
   local ok = pcall(function()
     if enableExt == true then
-      if emurpm.savedAllScanState == nil then
-        local orig = readCeAllScanFlags()
-        if orig.byte and orig.word and orig.custom then
+      local okRead, cur = readCeAllScanFlags()
+      if not okRead or not cur then return end
+
+      local allEnabled = cur.byte and cur.word and cur.custom
+      local saved = emurpm.savedAllScanState
+      if saved == nil then
+        if allEnabled then
           emurpm.savedAllScanState = { noop = true }
           return
         end
-
-        emurpm.savedAllScanState = {
-          byte = orig.byte,
-          word = orig.word,
-          custom = orig.custom,
-          noop = false
-        }
+        saved = { byte = cur.byte, word = cur.word, custom = cur.custom, noop = false }
+        emurpm.savedAllScanState = saved
         if emurpm.settings and emurpm.settings.Value then
           emurpm.settings.Value["all_backup_active"] = "1"
-          emurpm.settings.Value["all_backup_byte"] = orig.byte and "1" or "0"
-          emurpm.settings.Value["all_backup_word"] = orig.word and "1" or "0"
-          emurpm.settings.Value["all_backup_custom"] = orig.custom and "1" or "0"
+          emurpm.settings.Value["all_backup_byte"] = saved.byte and "1" or "0"
+          emurpm.settings.Value["all_backup_word"] = saved.word and "1" or "0"
+          emurpm.settings.Value["all_backup_custom"] = saved.custom and "1" or "0"
         end
+      else
+        if allEnabled then return end
+        if saved.noop then
+          saved = { byte = cur.byte, word = cur.word, custom = cur.custom, noop = false }
+          emurpm.savedAllScanState = saved
+          if emurpm.settings and emurpm.settings.Value then
+            emurpm.settings.Value["all_backup_active"] = "1"
+            emurpm.settings.Value["all_backup_byte"] = saved.byte and "1" or "0"
+            emurpm.settings.Value["all_backup_word"] = saved.word and "1" or "0"
+            emurpm.settings.Value["all_backup_custom"] = saved.custom and "1" or "0"
+          end
+        end
+      end
 
-        local ceReg = getSettings and getSettings() or nil
-        if ceReg then
-          ceReg.Value["AllByte"] = 1
-          ceReg.Value["AllWord"] = 1
-          ceReg.Value["AllCustom"] = 1
-        end
-        if reloadSettingsFromRegistry then reloadSettingsFromRegistry() end
+      local ceReg = getSettings()
+      ceReg.Value["AllByte"] = 1
+      ceReg.Value["AllWord"] = 1
+      ceReg.Value["AllCustom"] = 1
+      if reloadSettingsFromRegistry then reloadSettingsFromRegistry() end
+      syncCeSettingsFormAllCheckboxes(true, true, true)
 
-        if emurpm.isActive then
-          if emurpm.setEmuPointer then emurpm.setEmuPointer() end
-          if ctx.enforceFastScanGuard then ctx.enforceFastScanGuard() end
-        end
+      if emurpm.isActive then
+        if emurpm.setEmuPointer then emurpm.setEmuPointer() end
+        if ctx.enforceFastScanGuard then ctx.enforceFastScanGuard() end
       end
     else
       local saved = emurpm.savedAllScanState
@@ -579,19 +590,25 @@ function emurpm.setAllScanExtState(enableExt)
       if saved ~= nil then
         if not saved.noop then
           local restored = pcall(function()
-            local ceReg = getSettings and getSettings() or nil
-            if ceReg then
-              ceReg.Value["AllByte"] = saved.byte and 1 or 0
-              ceReg.Value["AllWord"] = saved.word and 1 or 0
-              ceReg.Value["AllCustom"] = saved.custom and 1 or 0
-            end
+            if not getSettings then error("getSettings unavailable") end
+            local ceReg = getSettings()
+            if not ceReg or not ceReg.Value then error("CE settings unavailable") end
+            ceReg.Value["AllByte"] = saved.byte and 1 or 0
+            ceReg.Value["AllWord"] = saved.word and 1 or 0
+            ceReg.Value["AllCustom"] = saved.custom and 1 or 0
             if reloadSettingsFromRegistry then reloadSettingsFromRegistry() end
+            syncCeSettingsFormAllCheckboxes(saved.byte, saved.word, saved.custom)
           end)
           if not restored then return end
         end
 
         emurpm.savedAllScanState = nil
-        if settingsValue then settingsValue["all_backup_active"] = "0" end
+        if settingsValue then
+          settingsValue["all_backup_active"] = "0"
+          settingsValue["all_backup_byte"] = "0"
+          settingsValue["all_backup_word"] = "0"
+          settingsValue["all_backup_custom"] = "0"
+        end
         if emurpm.isActive then
           if emurpm.setEmuPointer then emurpm.setEmuPointer() end
           if ctx.enforceFastScanGuard then ctx.enforceFastScanGuard() end

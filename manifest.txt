@@ -2,13 +2,13 @@
 # Format: relative_path_under_autorun|version|category|sha256
 # Categories: core | lang | adapter
 
-emurpm.lua|3.0.0|core|dfdb5efab0f343509ec4dd0aa1f2a347a58b5f5c20042e8f523320324a97a183
-emurpm/updater.lua|2.0.0|core|b318f72a36507c7ae2c90f0bc3867c01e775170b6e23a3a3e0c85e08d833df56
+emurpm.lua|3.0.1|core|31082750dbd0f55e565606fd3a2cfbdda8462414716945871c81cb4bef23ea89
+emurpm/updater.lua|2.0.1|core|bb0c483cddd60dd729dfb32369fe9b4789a5ef4b22b7151eac38fb0be91e3e54
 emurpm/core/hooks.lua|3.0.0|core|5c0fe34591b6ff8ea4404f0bb18100072f965b0bfac1cad3a8f59a24665cb0c4
 emurpm/core/i18n.lua|3.0.0|core|0217af6f146ab645fd4fc221f8a44118f0ba660c2e39ebbe69fe26f8ef186877
-emurpm/core/mapper.lua|3.0.0|core|19bf9c1cc585fa9003d6cae73fa0cdba6d16a6b129b0f48b0db7801a25f1414a
-emurpm/core/types.lua|3.0.0|core|a7feb6ace8271c56ecb53e67b5ebe1779942a43ecc3e01098e02aff50b1a36e5
-emurpm/core/ui.lua|3.0.0|core|ba76c3c7944fa9456baf7ed7bd6152af9537a135b66aa5f52182861944996fb3
+emurpm/core/mapper.lua|3.0.1|core|8922fa6c3276996cbe0c8059ddbc36cc65a00df54d11ce49b309fe728b12be2d
+emurpm/core/types.lua|3.0.1|core|19da05713a76ef6efaabf2a7a1f0517c06381be8bc42f5ecf116f04375170bd5
+emurpm/core/ui.lua|3.0.1|core|adea46ffc7e89b79be8197e53ab125c36cf1a630cac3da83f1dc96f83f0a5ce3
 emurpm/lang/en.lua|2.0.0|lang|b66fe17617274fbb7572e0a602bda436ceada665edf4fd2ddc1249b1da9679e7
 emurpm/lang/zh_cn.lua|2.0.0|lang|3854c337ba63474239a62765e914830830520d4a8e4339f0419454aabc4a5a93
 emurpm/adapters/azahar.lua|2.1.0|adapter|fbe06ff4110135eba04d13d0cb5b9b3611a67509c27dd31cb3b45e56d4aa4bd6

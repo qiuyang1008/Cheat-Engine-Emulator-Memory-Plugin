@@ -5,7 +5,7 @@
 -- ============================================================================
 if not emurpm then return nil end
 
-local VERSION = "3.0.0"
+local VERSION = "3.0.1"
 
 -- ==================== 1. 全局变量清理与适配器注册中心 ====================
 function emurpm.clearEmuGlobals()
@@ -291,6 +291,9 @@ end
 -- 兼容旧外部脚本与插件的统一注入入口
 function emurpm.applyGlobals(regionCount, opts)
   emurpm.populateFormFromGlobals(regionCount, "adapter")
+  if opts and opts.preserveUserPtrMode and emurpm.setPtrModeComboSelection then
+    emurpm.setPtrModeComboSelection(opts.preserveUserPtrMode)
+  end
   if opts and opts.fromAdapter then
     emurpm.activeAdapter = opts.fromAdapter
     emurpm.runMode = "adapter_active"
@@ -303,6 +306,11 @@ function emurpm.syncAdapterRegions(adapter, regionList, scanOpts, previewOnly)
   local hardMax = emurpm.HARD_MAX_REGIONS or 128
   local unpackFn = table.unpack or unpack
   local noteSpecs = {}
+  local preserveUserPtrMode = nil
+  if (not previewOnly) and emurpm.isActive and emurpm.activeAdapter == adapter
+     and emurpm.userPtrMode and emurpm.userPtrMode ~= "auto" then
+    preserveUserPtrMode = emurpm.userPtrMode
+  end
   emurpm.clearEmuGlobals()
 
   local opts = scanOpts or {}
@@ -352,7 +360,7 @@ function emurpm.syncAdapterRegions(adapter, regionList, scanOpts, previewOnly)
     if emurpm.refreshResolvedLabels then emurpm.refreshResolvedLabels() end
     return slot
   else
-    emurpm.applyGlobals(slot, { fromAdapter = adapter })
+    emurpm.applyGlobals(slot, { fromAdapter = adapter, preserveUserPtrMode = preserveUserPtrMode })
     emurpm.adapterNoteSpecs = noteSpecs
     return slot
   end

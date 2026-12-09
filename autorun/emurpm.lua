@@ -11,7 +11,7 @@
 -- ============================================================================
 
 emurpm = emurpm or {}
-emurpm.VERSION = "3.0.0"
+emurpm.VERSION = "3.0.1"
 emurpm.META = {
   author = "Riki",
   github = "https://github.com/qiuyang1008/Cheat-Engine-Emulator-Memory-Plugin",
@@ -28,6 +28,7 @@ emurpm.MAX_REGIONS         = 12
 
 -- 滚动条与窗口运行态
 emurpm.scrollOffset        = 0
+emurpm.currentVisibleRows  = emurpm.VISIBLE_ROWS
 emurpm.isDraggingScroll    = false
 emurpm.dragStartMouseY     = 0
 emurpm.dragStartThumbTop   = 0

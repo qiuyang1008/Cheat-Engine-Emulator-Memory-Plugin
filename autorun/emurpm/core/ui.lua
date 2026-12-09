@@ -5,7 +5,7 @@
 -- ============================================================================
 if not emurpm then return nil end
 
-local VERSION = "3.0.0"
+local VERSION = "3.0.1"
 
 local ctx = emurpm._ctx or {}
 local CA_HIDE = ctx.CA_HIDE or caHide or 1
@@ -169,7 +169,8 @@ function emurpm.clearSingleRow(i)
 end
 
 function emurpm.setScrollOffset(newOffset)
-  local maxOffset = math.max(0, emurpm.MAX_REGIONS - emurpm.VISIBLE_ROWS)
+  local visRows = emurpm.currentVisibleRows or emurpm.VISIBLE_ROWS
+  local maxOffset = math.max(0, emurpm.MAX_REGIONS - visRows)
   local clamped = math.max(0, math.min(maxOffset, math.floor(tonumber(newOffset) or 0)))
   if clamped ~= emurpm.scrollOffset then
     emurpm.scrollOffset = clamped
@@ -180,7 +181,8 @@ function emurpm.setScrollOffset(newOffset)
 end
 
 local function handleFormMouseWheel(sender, shift, wheelDelta, x, y)
-  if emurpm.MAX_REGIONS <= emurpm.VISIBLE_ROWS then return end
+  local visRows = emurpm.currentVisibleRows or emurpm.VISIBLE_ROWS
+  if emurpm.MAX_REGIONS <= visRows then return end
   local d = tonumber(wheelDelta) or 0
   if d > 0 then
     emurpm.setScrollOffset(emurpm.scrollOffset - 1)
@@ -296,7 +298,8 @@ function emurpm.setRegionCapacity(newMax, skipRelayout)
   end
 
   emurpm.MAX_REGIONS = targetMax
-  local maxOffset = math.max(0, emurpm.MAX_REGIONS - emurpm.VISIBLE_ROWS)
+  local visRows = emurpm.currentVisibleRows or emurpm.VISIBLE_ROWS
+  local maxOffset = math.max(0, emurpm.MAX_REGIONS - visRows)
   if emurpm.scrollOffset > maxOffset then emurpm.scrollOffset = maxOffset end
   if emurpm.scrollOffset < 0 then emurpm.scrollOffset = 0 end
 
@@ -408,6 +411,10 @@ function emurpm.buildEmuForm()
   if defaultH < 540 then defaultH = 540 end
 
   frmEmuMemory = createForm(false)
+  pcall(function()
+    frmEmuMemory.Constraints.MinWidth  = math.floor(680 * dpiScale)
+    frmEmuMemory.Constraints.MinHeight = math.floor(460 * dpiScale)
+  end)
   frmEmuMemory.Caption = emurpm.T("form_title_12")
   frmEmuMemory.BorderStyle = "bsSizeable"
   frmEmuMemory.Position = "poScreenCenter"
@@ -503,7 +510,8 @@ function emurpm.buildEmuForm()
   frmEmuMemory.pnlScrollThumb = pnlScrollThumb
 
   pnlScrollTrack.OnMouseDown = function(sender, button, shift, x, y)
-    if emurpm.MAX_REGIONS <= emurpm.VISIBLE_ROWS then return end
+    local visRows = emurpm.currentVisibleRows or emurpm.VISIBLE_ROWS
+    if emurpm.MAX_REGIONS <= visRows then return end
     local clickY = tonumber(y) or 0
     if clickY < pnlScrollThumb.Top then
       emurpm.setScrollOffset(emurpm.scrollOffset - 4)
@@ -513,7 +521,8 @@ function emurpm.buildEmuForm()
   end
 
   pnlScrollThumb.OnMouseDown = function(sender, button, shift, x, y)
-    if emurpm.MAX_REGIONS <= emurpm.VISIBLE_ROWS then return end
+    local visRows = emurpm.currentVisibleRows or emurpm.VISIBLE_ROWS
+    if emurpm.MAX_REGIONS <= visRows then return end
     local _, my = getMousePos()
     emurpm.dragStartMouseY   = my or 0
     emurpm.dragStartThumbTop = pnlScrollThumb.Top or 0
@@ -758,39 +767,8 @@ function emurpm.buildEmuForm()
     lblStatus.Left = pad
     lblStatus.Top  = pad + math.max(0, math.floor((topBtnH - sampleLblH) / 2))
 
-    local needScroll = (emurpm.MAX_REGIONS > emurpm.VISIBLE_ROWS)
-    local maxOffset  = math.max(0, emurpm.MAX_REGIONS - emurpm.VISIBLE_ROWS)
-    if emurpm.scrollOffset > maxOffset then emurpm.scrollOffset = maxOffset end
-    if emurpm.scrollOffset < 0 then emurpm.scrollOffset = 0 end
-
     local headerTop  = pad + topBtnH + math.floor(6 * dpiScale)
-    local clearBtnW  = math.max(sampleEdtH, math.floor(24 * dpiScale))
-    local smallGap   = math.floor(6 * dpiScale)
-    local scrollBarW = needScroll and math.max(18, math.floor(20 * dpiScale)) or 0
-    local scrollGap  = needScroll and smallGap or 0
-
-    local availW = math.max(
-      math.floor(400 * dpiScale),
-      W - labelColW - clearBtnW - scrollBarW - scrollGap - pad * 5 - smallGap
-    )
-    local col1W = math.floor(availW * 0.27)
-    local col2W = math.floor(availW * 0.24)
-    local col3W = math.floor(availW * 0.24)
-    local col4W = availW - col1W - col2W - col3W
-
     local col0X      = pad
-    local col1X      = col0X + labelColW
-    local col2X      = col1X + col1W + pad
-    local col3X      = col2X + col2W + pad
-    local col4X      = col3X + col3W + pad
-    local colClearX  = col4X + col4W + smallGap
-    local colScrollX = colClearX + clearBtnW + smallGap
-
-    lblGroup.Left = col0X; lblGroup.Top = headerTop
-    lblBase.Left  = col1X; lblBase.Top  = headerTop
-    lblVirt.Left  = col2X; lblVirt.Top  = headerTop
-    lblSize.Left  = col3X; lblSize.Top  = headerTop
-    lblNote.Left  = col4X; lblNote.Top  = headerTop
 
     -- 底部操作按钮行
     local cbH = cbAuto.Height
@@ -910,16 +888,49 @@ function emurpm.buildEmuForm()
       end
     end
 
-    -- 中部 12 行映射区与自绘滚动条
     local rowsStartTop = headerTop + sampleLblH + math.floor(4 * dpiScale)
-    local availRowsH = math.max(
-      emurpm.VISIBLE_ROWS * (sampleEdtH + 8),
-      extTop - rowsStartTop - math.floor(3 * dpiScale)
+    local minRowStep   = sampleEdtH + sampleLblH + 3
+    local availRowsH   = math.max(minRowStep, extTop - rowsStartTop - math.floor(4 * dpiScale))
+    local visRows      = math.max(1, math.min(emurpm.VISIBLE_ROWS, math.floor(availRowsH / minRowStep)))
+    emurpm.currentVisibleRows = visRows
+
+    local needScroll = (emurpm.MAX_REGIONS > visRows)
+    local maxOffset  = math.max(0, emurpm.MAX_REGIONS - visRows)
+    if emurpm.scrollOffset > maxOffset then emurpm.scrollOffset = maxOffset end
+    if emurpm.scrollOffset < 0 then emurpm.scrollOffset = 0 end
+    local rowStep = availRowsH / visRows
+
+    local clearBtnW  = math.max(sampleEdtH, math.floor(24 * dpiScale))
+    local smallGap   = math.floor(6 * dpiScale)
+    local scrollBarW = needScroll and math.max(18, math.floor(20 * dpiScale)) or 0
+    local scrollGap  = needScroll and smallGap or 0
+
+    local availW = math.max(
+      math.floor(400 * dpiScale),
+      W - labelColW - clearBtnW - scrollBarW - scrollGap - pad * 5 - smallGap
     )
-    local rowStep  = availRowsH / emurpm.VISIBLE_ROWS
+    local col1W = math.floor(availW * 0.27)
+    local col2W = math.floor(availW * 0.24)
+    local col3W = math.floor(availW * 0.24)
+    local col4W = availW - col1W - col2W - col3W
+
+    local col1X      = col0X + labelColW
+    local col2X      = col1X + col1W + pad
+    local col3X      = col2X + col2W + pad
+    local col4X      = col3X + col3W + pad
+    local colClearX  = col4X + col4W + smallGap
+    local colScrollX = colClearX + clearBtnW + smallGap
+
+    lblGroup.Left = col0X; lblGroup.Top = headerTop
+    lblBase.Left  = col1X; lblBase.Top  = headerTop
+    lblVirt.Left  = col2X; lblVirt.Top  = headerTop
+    lblSize.Left  = col3X; lblSize.Top  = headerTop
+    lblNote.Left  = col4X; lblNote.Top  = headerTop
+
+    -- 中部映射区与自绘滚动条
     local valGap   = 1
     local firstVis = emurpm.scrollOffset + 1
-    local lastVis  = emurpm.scrollOffset + emurpm.VISIBLE_ROWS
+    local lastVis  = emurpm.scrollOffset + visRows
 
     for i = 1, #frmEmuMemory.groups do
       local grp = frmEmuMemory.groups[i]
@@ -972,7 +983,7 @@ function emurpm.buildEmuForm()
 
     if needScroll then
       local sbTop       = rowsStartTop
-      local lastSlotTop = rowsStartTop + math.floor((emurpm.VISIBLE_ROWS - 1) * rowStep)
+      local lastSlotTop = rowsStartTop + math.floor((visRows - 1) * rowStep)
       local sbBottom    = lastSlotTop + sampleEdtH + sampleLblH + 2
       local sbTotalH    = math.max(80, sbBottom - sbTop)
       local arrowH      = math.min(scrollBarW, math.floor(sbTotalH * 0.14))
@@ -999,7 +1010,7 @@ function emurpm.buildEmuForm()
       pnlScrollTrack.Height  = trackH
       pnlScrollTrack.Visible = true
 
-      local thumbH = math.max(math.floor(18 * dpiScale), math.floor(trackH * (emurpm.VISIBLE_ROWS / emurpm.MAX_REGIONS)))
+      local thumbH = math.max(math.floor(18 * dpiScale), math.floor(trackH * (visRows / emurpm.MAX_REGIONS)))
       if thumbH > trackH then thumbH = trackH end
       local maxThumbTravel = math.max(0, trackH - thumbH)
       local thumbTop = (maxOffset > 0) and math.floor((emurpm.scrollOffset / maxOffset) * maxThumbTravel + 0.5) or 0
@@ -1050,7 +1061,8 @@ emurpm.scrollDragTimer.OnTimer = function(timer)
     timer.Enabled = false
     return
   end
-  local maxOffset = math.max(0, emurpm.MAX_REGIONS - emurpm.VISIBLE_ROWS)
+  local visRows = emurpm.currentVisibleRows or emurpm.VISIBLE_ROWS
+  local maxOffset = math.max(0, emurpm.MAX_REGIONS - visRows)
   local maxTravel = frmEmuMemory.maxThumbTravel or 0
   if maxOffset <= 0 or maxTravel <= 0 then return end
 

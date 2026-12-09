@@ -9,7 +9,7 @@
 if not emurpm then return nil end
 
 local updater = {
-  VERSION = "2.0.0",
+  VERSION = "2.0.1",
   BRANCH  = "main",
   isBusy  = false
 }
@@ -107,35 +107,61 @@ local function isSafeRelLuaPath(relPath)
   return true
 end
 
--- 逐级创建缺失目录（必须在主线程调用）：优先 kernel32.CreateDirectoryW (100% 支持中文/Unicode)，兜底 lfs.mkdir
-local function createSingleDir(dirPath)
-  local okW = pcall(function()
-    local fn = getAddressSafe("kernel32.CreateDirectoryW", true)
-    if fn and fn ~= 0 and executeCodeLocalEx and createMemoryStream and writeStringLocal and writeBytesLocal then
-      local ms = createMemoryStream()
-      local okRun = pcall(function()
-        local bufSize = (#dirPath + 4) * 2
-        ms.Size = bufSize
-        local zeros = {}
-        for i = 1, bufSize do zeros[i] = 0 end
-        writeBytesLocal(ms.Memory, zeros)
-        writeStringLocal(ms.Memory, dirPath, true)
-        executeCodeLocalEx(fn, ms.Memory, 0)
-      end)
-      pcall(function() ms.destroy() end)
-      if okRun then return true end
-    end
-    error("fallback_lfs")
-  end)
-  if okW then return true end
+local function isExistingDir(dirPath)
+  local okLfs, lfs = pcall(require, "lfs")
+  if not okLfs or type(lfs) ~= "table" or type(lfs.attributes) ~= "function" then
+    return false
+  end
+  local okAttr, mode = pcall(lfs.attributes, dirPath, "mode")
+  return okAttr and mode == "directory"
+end
 
-  local okLfs = pcall(function()
-    local lfs = require("lfs")
-    if lfs and lfs.mkdir then
-      lfs.mkdir(dirPath)
+-- 逐级创建缺失目录（必须在主线程调用）：优先 kernel32.CreateDirectoryW，失败时回退 lfs.mkdir
+local function createSingleDir(dirPath)
+  local winApiOk = false
+  local ms = nil
+
+  pcall(function()
+    local fn = getAddressSafe("kernel32.CreateDirectoryW", true)
+    local getLastErrorFn = getAddressSafe("kernel32.GetLastError", true)
+    if fn and fn ~= 0 and executeCodeLocalEx and createMemoryStream and writeStringLocal and writeBytesLocal then
+      ms = createMemoryStream()
+      if not ms then return end
+
+      local bufSize = (#dirPath + 4) * 2
+      ms.Size = bufSize
+      local zeros = {}
+      for i = 1, bufSize do zeros[i] = 0 end
+      writeBytesLocal(ms.Memory, zeros)
+      writeStringLocal(ms.Memory, dirPath, true)
+
+      local runOk, r = pcall(function()
+        return executeCodeLocalEx(fn, ms.Memory, 0)
+      end)
+      if runOk and ((type(r) == "number" and r ~= 0) or r == true) then
+        winApiOk = true
+      elseif runOk and (r == 0 or r == false) then
+        if getLastErrorFn and getLastErrorFn ~= 0 then
+          local errOk, lastErr = pcall(function()
+            return executeCodeLocalEx(getLastErrorFn, 0, 0)
+          end)
+          if errOk and tonumber(lastErr) == 183 then
+            winApiOk = true
+          end
+        end
+      end
     end
   end)
-  return okLfs
+
+  if ms then pcall(function() ms.destroy() end) end
+  if winApiOk and isExistingDir(dirPath) then return true end
+  if isExistingDir(dirPath) then return true end
+
+  local okLfs, lfs = pcall(require, "lfs")
+  if okLfs and type(lfs) == "table" and type(lfs.mkdir) == "function" then
+    pcall(lfs.mkdir, dirPath)
+  end
+  return isExistingDir(dirPath)
 end
 
 local function ensureRelParentDirs(relPath)
@@ -144,7 +170,7 @@ local function ensureRelParentDirs(relPath)
   for seg in norm:gmatch("[^/]+") do
     parts[#parts + 1] = seg
   end
-  if #parts <= 1 then return end
+  if #parts <= 1 then return true end
 
   local cur = emurpm.AUTORUN_DIR
   if cur:sub(-1) == "\\" or cur:sub(-1) == "/" then
@@ -152,8 +178,9 @@ local function ensureRelParentDirs(relPath)
   end
   for i = 1, #parts - 1 do
     cur = cur .. "\\" .. parts[i]
-    createSingleDir(cur)
+    if not createSingleDir(cur) then return false, cur end
   end
+  return true
 end
 
 local function isHtmlOrErrorPage(body)
@@ -398,14 +425,29 @@ local function downloadAndInstall(repo, pendingList, aboutForm)
         end
       end
 
+      local dirError = nil
       if failCount == 0 then
         -- 落盘前在主线程为所有新增子目录逐级建文件夹（支持中文路径）
         synchronize(function()
           for _, entry in ipairs(staged) do
-            ensureRelParentDirs(entry.item.relPath)
+            local created, failedDir = ensureRelParentDirs(entry.item.relPath)
+            if not created then
+              dirError = entry.item.relPath .. ": cannot create directory: " .. tostring(failedDir)
+              break
+            end
           end
         end)
+      end
 
+      if dirError then
+        failCount = 1
+        failures[#failures + 1] = dirError
+        synchronize(function()
+          log("[EmuRPM Updater] " .. dirError)
+        end)
+      end
+
+      if failCount == 0 then
         for _, entry in ipairs(staged) do
           local fullPath = emurpm.AUTORUN_DIR .. entry.item.relPath:gsub("/", "\\")
           entry.fullPath = fullPath
