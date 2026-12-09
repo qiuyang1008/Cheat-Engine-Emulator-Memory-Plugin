@@ -11,7 +11,7 @@
 -- ============================================================================
 
 emurpm = emurpm or {}
-emurpm.VERSION = "3.0.1"
+emurpm.VERSION = "3.0.2"
 emurpm.META = {
   author = "Riki",
   github = "https://github.com/qiuyang1008/Cheat-Engine-Emulator-Memory-Plugin",

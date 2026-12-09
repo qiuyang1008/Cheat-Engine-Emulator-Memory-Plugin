@@ -5,7 +5,7 @@
 -- ============================================================================
 if not emurpm then return nil end
 
-local VERSION = "3.0.1"
+local VERSION = "3.0.2"
 
 local ctx = emurpm._ctx or {}
 local CA_HIDE = ctx.CA_HIDE or caHide or 1
@@ -304,7 +304,7 @@ function emurpm.setRegionCapacity(newMax, skipRelayout)
   if emurpm.scrollOffset < 0 then emurpm.scrollOffset = 0 end
 
   if frmEmuMemory then
-    if emurpm.MAX_REGIONS > emurpm.VISIBLE_ROWS then
+    if emurpm.MAX_REGIONS > visRows then
       frmEmuMemory.Caption = emurpm.T("form_title_n", emurpm.MAX_REGIONS)
     else
       frmEmuMemory.Caption = emurpm.T("form_title_12")
@@ -412,8 +412,8 @@ function emurpm.buildEmuForm()
 
   frmEmuMemory = createForm(false)
   pcall(function()
-    frmEmuMemory.Constraints.MinWidth  = math.floor(680 * dpiScale)
-    frmEmuMemory.Constraints.MinHeight = math.floor(460 * dpiScale)
+    frmEmuMemory.Constraints.MinWidth  = math.min(math.floor(680 * dpiScale), math.floor(screenW * 0.85))
+    frmEmuMemory.Constraints.MinHeight = math.min(math.floor(460 * dpiScale), math.floor(screenH * 0.80))
   end)
   frmEmuMemory.Caption = emurpm.T("form_title_12")
   frmEmuMemory.BorderStyle = "bsSizeable"
@@ -614,7 +614,10 @@ function emurpm.buildEmuForm()
     if emurpm.isBuildingForm then return end
     emurpm.settings.Value["ext_all_scan"] = cbExtAllScan.Checked and "1" or "0"
     if emurpm.isActive and emurpm.setAllScanExtState then
-      emurpm.setAllScanExtState(cbExtAllScan.Checked)
+      local updated = emurpm.setAllScanExtState(cbExtAllScan.Checked)
+      if not updated then
+        emurpm.showTempStatusFeedback("[EmuRPM] Failed to update CE All-scan settings.", 0x0000CC)
+      end
     end
   end
   frmEmuMemory.cbExtAllScan = cbExtAllScan
@@ -893,6 +896,10 @@ function emurpm.buildEmuForm()
     local availRowsH   = math.max(minRowStep, extTop - rowsStartTop - math.floor(4 * dpiScale))
     local visRows      = math.max(1, math.min(emurpm.VISIBLE_ROWS, math.floor(availRowsH / minRowStep)))
     emurpm.currentVisibleRows = visRows
+    local title = (emurpm.MAX_REGIONS > visRows)
+      and emurpm.T("form_title_n", emurpm.MAX_REGIONS)
+      or emurpm.T("form_title_12")
+    if frmEmuMemory.Caption ~= title then frmEmuMemory.Caption = title end
 
     local needScroll = (emurpm.MAX_REGIONS > visRows)
     local maxOffset  = math.max(0, emurpm.MAX_REGIONS - visRows)
@@ -1113,7 +1120,8 @@ function emurpm.updateStatusUI()
     end
     if frmEmuMemory.lblStatus then
       local fsTip  = (frmEmuMemory.cbNoFastScan and frmEmuMemory.cbNoFastScan.Checked) and emurpm.T("status_nofast_tip") or ""
-      local capTip = (emurpm.MAX_REGIONS > emurpm.VISIBLE_ROWS) and emurpm.T("status_cap_tip", emurpm.MAX_REGIONS) or ""
+      local visRows = emurpm.currentVisibleRows or emurpm.VISIBLE_ROWS
+      local capTip = (emurpm.MAX_REGIONS > visRows) and emurpm.T("status_cap_tip", emurpm.MAX_REGIONS) or ""
 
       if emurpm.isActive and count > 0 then
         if emurpm.runMode == "adapter_active" and emurpm.activeAdapter then
@@ -1825,7 +1833,8 @@ end
 function emurpm.applyUITranslations()
   emurpm.refreshAdapterNotesForLang()
   if frmEmuMemory then
-    if emurpm.MAX_REGIONS > emurpm.VISIBLE_ROWS then
+    local visRows = emurpm.currentVisibleRows or emurpm.VISIBLE_ROWS
+    if emurpm.MAX_REGIONS > visRows then
       frmEmuMemory.Caption = emurpm.T("form_title_n", emurpm.MAX_REGIONS)
     else
       frmEmuMemory.Caption = emurpm.T("form_title_12")

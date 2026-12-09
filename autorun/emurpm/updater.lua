@@ -9,7 +9,7 @@
 if not emurpm then return nil end
 
 local updater = {
-  VERSION = "2.0.1",
+  VERSION = "2.0.2",
   BRANCH  = "main",
   isBusy  = false
 }
@@ -116,18 +116,27 @@ local function isExistingDir(dirPath)
   return okAttr and mode == "directory"
 end
 
--- 逐级创建缺失目录（必须在主线程调用）：优先 kernel32.CreateDirectoryW，失败时回退 lfs.mkdir
+local function isWinDirAttr(attr)
+  if type(attr) ~= "number" then return false end
+  local u32 = attr & 0xFFFFFFFF
+  return u32 ~= 0xFFFFFFFF and (u32 & 0x10) ~= 0
+end
+
+-- 逐级创建缺失目录（必须在主线程调用）：优先 Windows Unicode API，必要时回退 lfs.mkdir
 local function createSingleDir(dirPath)
-  local winApiOk = false
-  local ms = nil
+  -- 1. 优先使用 Windows 原生 Unicode API (GetFileAttributesW + CreateDirectoryW)，100% 支持中文路径且不依赖 lfs
+  local okWin, winCreated = pcall(function()
+    local fnCreate = getAddressSafe("kernel32.CreateDirectoryW", true)
+    local fnAttr   = getAddressSafe("kernel32.GetFileAttributesW", true)
+    if not (executeCodeLocalEx and createMemoryStream and writeStringLocal and writeBytesLocal) then
+      return false
+    end
+    if (not fnCreate or fnCreate == 0) and (not fnAttr or fnAttr == 0) then
+      return false
+    end
 
-  pcall(function()
-    local fn = getAddressSafe("kernel32.CreateDirectoryW", true)
-    local getLastErrorFn = getAddressSafe("kernel32.GetLastError", true)
-    if fn and fn ~= 0 and executeCodeLocalEx and createMemoryStream and writeStringLocal and writeBytesLocal then
-      ms = createMemoryStream()
-      if not ms then return end
-
+    local ms = createMemoryStream()
+    local okRun, res = pcall(function()
       local bufSize = (#dirPath + 4) * 2
       ms.Size = bufSize
       local zeros = {}
@@ -135,32 +144,42 @@ local function createSingleDir(dirPath)
       writeBytesLocal(ms.Memory, zeros)
       writeStringLocal(ms.Memory, dirPath, true)
 
-      local runOk, r = pcall(function()
-        return executeCodeLocalEx(fn, ms.Memory, 0)
-      end)
-      if runOk and ((type(r) == "number" and r ~= 0) or r == true) then
-        winApiOk = true
-      elseif runOk and (r == 0 or r == false) then
-        if getLastErrorFn and getLastErrorFn ~= 0 then
-          local errOk, lastErr = pcall(function()
-            return executeCodeLocalEx(getLastErrorFn, 0, 0)
-          end)
-          if errOk and tonumber(lastErr) == 183 then
-            winApiOk = true
-          end
+      -- 先查目录是否已存在（天然支持中文路径，无需猜 GetLastError）
+      if fnAttr and fnAttr ~= 0 then
+        local attr = executeCodeLocalEx(fnAttr, ms.Memory)
+        if isWinDirAttr(attr) then return true end
+      end
+
+      -- 目录不存在则创建
+      if fnCreate and fnCreate ~= 0 then
+        local ret = executeCodeLocalEx(fnCreate, ms.Memory, 0)
+        if type(ret) == "number" and ret ~= 0 then return true end
+        -- 并发场景再复查一次属性
+        if fnAttr and fnAttr ~= 0 then
+          local attr2 = executeCodeLocalEx(fnAttr, ms.Memory)
+          if isWinDirAttr(attr2) then return true end
         end
       end
-    end
+
+      return false
+    end)
+    pcall(function() ms.destroy() end)
+    return okRun and res == true
   end)
+  if okWin and winCreated == true then return true end
 
-  if ms then pcall(function() ms.destroy() end) end
-  if winApiOk and isExistingDir(dirPath) then return true end
+  -- 2. 兜底：当 WinAPI 路径不可用时尝试 lfs.mkdir (适合 ASCII 路径)
   if isExistingDir(dirPath) then return true end
-
-  local okLfs, lfs = pcall(require, "lfs")
-  if okLfs and type(lfs) == "table" and type(lfs.mkdir) == "function" then
-    pcall(lfs.mkdir, dirPath)
-  end
+  local okLfs, lfsRes = pcall(function()
+    local lfs = require("lfs")
+    if lfs and lfs.mkdir then
+      local okMk = lfs.mkdir(dirPath)
+      if okMk then return true end
+      return isExistingDir(dirPath)
+    end
+    return false
+  end)
+  if okLfs and lfsRes == true then return true end
   return isExistingDir(dirPath)
 end
 
