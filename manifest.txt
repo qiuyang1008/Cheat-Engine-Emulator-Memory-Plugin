@@ -8,7 +8,7 @@ emurpm/core/hooks.lua|3.0.0|core|5c0fe34591b6ff8ea4404f0bb18100072f965b0bfac1cad
 emurpm/core/i18n.lua|3.1.0|core|578c764dc7d678efbb5e629247c03f0795b80045d680f96e99d7d2d9da75b8c4
 emurpm/core/mapper.lua|3.1.0|core|94f6ce8d6c1bd318e482927847b985e6a790bea808fb515723d1bc0046e30094
 emurpm/core/types.lua|3.1.0|core|557352f2bb3739c0a0bf071b14596bf3aaf7b78e717d22361609be8e1c7e3f92
-emurpm/core/ui.lua|3.1.0|core|474bc57d3478862c30299d77244dfe298490832fd843112b7327136eb5f2a48b
+emurpm/core/ui.lua|3.1.0|core|182661a998c9fc7cee93ed79ba42cdd73ca525d9661f63ca2993dd38a12041b0
 emurpm/lang/en.lua|2.1.0|lang|eb2b79215987fc2395980ac797cd5a1bef94fddd5e5541d809bb15ff419d0f54
 emurpm/lang/zh_cn.lua|2.1.0|lang|5b9797aba81d4b2e6937660bffb146c4b18efdaa9ec9e98beabbe5cd74595b07
 emurpm/adapters/azahar.lua|2.1.0|adapter|fbe06ff4110135eba04d13d0cb5b9b3611a67509c27dd31cb3b45e56d4aa4bd6

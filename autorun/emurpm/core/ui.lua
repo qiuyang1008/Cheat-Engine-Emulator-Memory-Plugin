@@ -1424,6 +1424,7 @@ function emurpm.runAutoAddressPreview()
 end
 
 function emurpm.handleFormApplyClick(sender)
+  local wasPausedForPreview = emurpm.pausedForPreview
   emurpm.pausedForPreview = false
   emurpm.saveGlobalPrefs()
   if getOpenedProcessID() == 0 then
@@ -1444,7 +1445,7 @@ function emurpm.handleFormApplyClick(sender)
       end
     end
     emurpm.formDirtyManual = false
-    if emurpm.isActive and emurpm.activeAdapter == emurpm.matchedAdapter
+    if (not wasPausedForPreview) and emurpm.isActive and emurpm.activeAdapter == emurpm.matchedAdapter
        and emurpm.runMode == "adapter_active" then
       emurpm.emuSetAddress(sender, { fromAdapter = emurpm.activeAdapter })
     else
@@ -2063,15 +2064,22 @@ function emurpm.reloadPlugins()
     local savedUserPtr = emurpm.userPtrMode
     emurpm.onProcessChanged()
     if getOpenedProcessID() ~= 0
-       and (prevRunMode == "adapter_active" or prevRunMode == "adapter_wait")
-       and emurpm.runMode == "idle" then
+       and (prevRunMode == "adapter_active" or prevRunMode == "adapter_wait") then
       local targetAd = (prevActiveId and emurpm.adapterMap[prevActiveId]) or emurpm.matchedAdapter
       if targetAd then
-        emurpm.adapterEnableOverrides = savedOverrides or {}
-        emurpm.startAdapter(targetAd)
+        local hasOverrides = type(savedOverrides) == "table" and next(savedOverrides) ~= nil
+        if emurpm.runMode == "idle" then
+          emurpm.adapterEnableOverrides = savedOverrides or {}
+          emurpm.startAdapter(targetAd)
+        elseif emurpm.activeAdapter == targetAd and hasOverrides then
+          emurpm.adapterEnableOverrides = savedOverrides
+          emurpm.startAdapter(targetAd)
+        end
         if savedUserPtr and savedUserPtr ~= "auto" then
           emurpm.setPtrModeComboSelection(savedUserPtr)
-          if emurpm.isActive then emurpm.applyLivePtrMode() end
+          if emurpm.isActive and emurpm.applyLivePtrMode then
+            emurpm.applyLivePtrMode()
+          end
         end
       end
     end
