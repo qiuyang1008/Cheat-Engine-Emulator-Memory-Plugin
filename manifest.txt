@@ -2,19 +2,19 @@
 # Format: relative_path_under_autorun|version|category|sha256
 # Categories: core | lang | adapter
 
-emurpm.lua|3.0.2|core|d62f215959c9fb7434ce0738ae629de60b5f71338c14488d8c0df1807fdd3756
-emurpm/updater.lua|2.0.2|core|9d31c97b79f32686de88d6b93dc9d7f46dc8de50b65bc298d4ac33d74b11a344
+emurpm.lua|3.1.0|core|6f41225a9935c577fc7968adf522bdd03a5ee449465f53d232c166f7e1a07b90
+emurpm/updater.lua|2.1.0|core|091d0c74f5b82e9f4d1d4a77cfc4dd31044cc15121da7c8640beb11bdbf196d8
 emurpm/core/hooks.lua|3.0.0|core|5c0fe34591b6ff8ea4404f0bb18100072f965b0bfac1cad3a8f59a24665cb0c4
-emurpm/core/i18n.lua|3.0.0|core|0217af6f146ab645fd4fc221f8a44118f0ba660c2e39ebbe69fe26f8ef186877
-emurpm/core/mapper.lua|3.0.1|core|8922fa6c3276996cbe0c8059ddbc36cc65a00df54d11ce49b309fe728b12be2d
-emurpm/core/types.lua|3.0.2|core|1fc6c99cafccce913fd48bfd0835daf80ef18ceefcd4d8e75b5a73606862dd98
-emurpm/core/ui.lua|3.0.2|core|e4eca5496fbce9f885244890f298c09e76046abc2dad66f61f538c238863713c
-emurpm/lang/en.lua|2.0.0|lang|b66fe17617274fbb7572e0a602bda436ceada665edf4fd2ddc1249b1da9679e7
-emurpm/lang/zh_cn.lua|2.0.0|lang|3854c337ba63474239a62765e914830830520d4a8e4339f0419454aabc4a5a93
+emurpm/core/i18n.lua|3.1.0|core|578c764dc7d678efbb5e629247c03f0795b80045d680f96e99d7d2d9da75b8c4
+emurpm/core/mapper.lua|3.1.0|core|94f6ce8d6c1bd318e482927847b985e6a790bea808fb515723d1bc0046e30094
+emurpm/core/types.lua|3.1.0|core|557352f2bb3739c0a0bf071b14596bf3aaf7b78e717d22361609be8e1c7e3f92
+emurpm/core/ui.lua|3.1.0|core|474bc57d3478862c30299d77244dfe298490832fd843112b7327136eb5f2a48b
+emurpm/lang/en.lua|2.1.0|lang|eb2b79215987fc2395980ac797cd5a1bef94fddd5e5541d809bb15ff419d0f54
+emurpm/lang/zh_cn.lua|2.1.0|lang|5b9797aba81d4b2e6937660bffb146c4b18efdaa9ec9e98beabbe5cd74595b07
 emurpm/adapters/azahar.lua|2.1.0|adapter|fbe06ff4110135eba04d13d0cb5b9b3611a67509c27dd31cb3b45e56d4aa4bd6
 emurpm/adapters/eden.lua|2.1.0|adapter|8a0dbcb1fd237fbe994e494d45614b2fd13f8763fb9665f09c7f203d7b772491
 emurpm/adapters/melonds.lua|2.1.0|adapter|81fe7cbe87ab2ad03241bda231ddab10423d1349249d390cdbd69fb5d3637a59
 emurpm/adapters/mesen.lua|2.0.3|adapter|43136475a9f1883ee29103b7f7bc59ebf73dc6bebe9c311ea06dfc2342bec836
-emurpm/adapters/ppsspp.lua|2.1.0|adapter|b45420befeb426024462c4e8e5665f4aa00b5fcde12319805bd5de8e83ca6747
+emurpm/adapters/ppsspp.lua|2.2.0|adapter|fed42bac6faa35c9ea5ad598902f9e854c30ef8df1622babea272512c3f78a4d
 emurpm/adapters/ryubing.lua|2.1.0|adapter|9179787a8513a36e862690beead4f8853c1c4713013df79ec5a43b6da4871f1d
 emurpm/adapters/snes9x.lua|2.1.0|adapter|6573885535f7c6c340ba37dcd1671a6ba1404dac125b090460bd6ce83641356a

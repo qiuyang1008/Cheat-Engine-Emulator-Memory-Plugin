@@ -52,7 +52,7 @@ EmuRPM 是一套面向 **Cheat Engine (CE)** 的 `autorun` 插件，用于自动
 - **区域大小可选**：可以指定精确区域大小，也可以留空按映射器的范围计算规则处理；仍受地址空间上限和区域重叠检查约束。
 - **映射校验与结果预览**：配置窗口显示地址解析结果；无效地址或 Guest 地址范围冲突的区域会被跳过，并给出诊断原因。解析结果标签支持点击复制。
 - **按进程保存手动方案**：自定义映射可按进程名保存，并在之后重新附加时加载。启用自动应用后，可在匹配进程打开时自动启用已保存的手动配置。
-- **自动/手动自由切换**：通过 `Auto Address` 预览适配器识别到的区域；不修改配置直接 `Apply` 可恢复适配器自动模式，修改某些区域后再应用则进入手动覆盖模式。再次执行 `Auto Address` 可返回自动识别。
+- **自动/手动自由切换**：通过 `Auto Address` 预览适配器识别到的区域；不修改文本配置直接 `Apply` 可恢复适配器自动模式。勾选或取消勾选适配器的可选区域不会中断后台自动跟踪，并会在增量刷新时保留；只有修改地址、Guest 起址、大小或备注文本框才会切入手动覆盖模式。再次执行 `Auto Address` 可返回自动识别。
 - **恢复 CE 原生内存模式**：通过 `Restore Native Memory Mode` 取消当前映射，让 Cheat Engine 的内存 API 恢复正常进程内存访问行为。
 - **未支持模拟器也能使用**：选择 `Apply Emu Mapping [Manual Setup]`，即可为没有内置适配器的进程手动建立内存映射。
 
@@ -72,7 +72,7 @@ EmuRPM 是一套面向 **Cheat Engine (CE)** 的 `autorun` 插件，用于自动
 - **适配器扩展**：将 Lua 适配器放入 `autorun/emurpm/adapters/`，核心会自动发现并注册符合接口要求的适配器。按现有接口新增适配器通常无需修改核心文件。
 - **兼容外部脚本**：支持 `EmuBase`、`EmuAddr`、`EmuSize`、`EmuNote` 等全局变量约定，并提供 `applyGlobals()` 注入入口，方便现有 Lua 脚本或第三方适配器直接提交映射信息。
 - **语言包扩展**：动态发现 `autorun/emurpm/lang/` 下的语言文件。语言可跟随 CE 界面语言或 Windows UI 语言自动选择，也可手动指定；无法识别时回退到英文。
-- **带完整性校验的用户主动更新**：启动时进行非阻塞更新检查，但不会自动下载覆盖文件。用户主动发起更新后，更新器先下载待更新文件，再检查 Lua 语法、文件内部 `VERSION` 及四列清单（`rel_path|version|category|sha256`）中的 SHA-256 摘要；摘要按统一 LF 换行格式计算。下载优先使用 GitHub Raw，失败时回退 jsDelivr；GitHub Actions CI 也会核对清单摘要。`updater.lua v2.0.0` 会尝试为新增子目录逐级创建缺失文件夹，优先调用 Windows 原生 Unicode API `kernel32.CreateDirectoryW`，失败时回退 `lfs.mkdir`；备用方式的实际兼容性可能受运行环境影响。更新器将 `emurpm/core/*` 纳入核心重启判定。适配器和语言包支持热重载，核心模块更新后按提示重启 CE。
+- **带完整性校验的用户主动更新**：启动时进行非阻塞更新检查，但不会自动下载覆盖文件。用户主动发起更新后，更新器先下载待更新文件，再检查 Lua 语法、文件内部 `VERSION` 及四列清单（`rel_path|version|category|sha256`）中的 SHA-256 摘要；摘要按统一 LF 换行格式计算。下载优先使用 GitHub Raw，失败时回退 jsDelivr；GitHub Actions CI 也会核对清单摘要。`updater.lua` 使用 `GetFileAttributesW` 检查目录，并优先通过 `CreateDirectoryW` 逐级创建缺失子目录；需要时回退到 `lfs.mkdir`。更新器将 `emurpm/core/*` 纳入核心重启判定。适配器和语言包支持热重载，核心模块更新后按提示重启 CE。
 - **高分屏配置界面**：提供自绘滚动条、状态反馈、解析结果显示、窗口尺寸记忆和 12–128 行映射配置。默认不输出大量控制台日志，需要时可在 `About & Updates` 中开启调试日志。
 
 ## 🔍 自动寻址如何适应模拟器变化
@@ -125,7 +125,7 @@ EmuRPM 并非对所有模拟器使用同一种扫描特征，而是根据各模�
 
 点击 **Preset Vars**，可为尚未填写的字段预置 `EmuBase1`、`EmuAddr1`、`EmuSize1`、`EmuNote1` 等变量名，后续区域按序号递增。这适合已有 Lua 脚本或第三方适配器提供实际地址数值的情况。
 
-对于已有适配器的模拟器，点击 **Auto Address** 会执行一次自动识别并预览当前区域。保持配置不变并点击 **Apply**，即可恢复适配器驱动的自动模式；修改某些区域后再应用，则会进入手动覆盖模式，后台适配器定时器会暂停，避免自动扫描覆盖用户的自定义值。再次点击 **Auto Address** 并应用，即可回到自动识别。
+对于已有适配器的模拟器，点击 **Auto Address** 会执行一次自动识别并预览当前区域。保持文本配置不变并点击 **Apply**，即可恢复适配器驱动的自动模式。勾选或取消勾选适配器的可选区域不会中断后台自动跟踪，并会在增量刷新时保留；只有修改地址、Guest 起址、大小或备注文本框才会切入手动覆盖模式，后台适配器定时器会暂停，避免自动扫描覆盖用户的自定义值。再次点击 **Auto Address** 并应用，即可回到自动识别。
 
 对于没有内置适配器的进程，选择 **Apply Emu Mapping [Manual Setup]** 创建手动配置。保存后的手动方案按进程名区分，后续可自动加载。
 
@@ -169,7 +169,7 @@ Cheat Engine/autorun/
 2. 点击 **`Emulator Memory` → `Apply Emu Mapping [Ready: <Emulator>]`**，启动适配器并应用映射。
 3. 如需在附加进程时自动启用映射，可在 **`Configure Memory Mapping`** 中勾选 **`Auto-apply mapping on process attach`**。
 4. 在 CE 中扫描数值、打开 Memory Viewer、追踪多级指针，或使用受支持的游戏机原生地址。玩 8/16 位复古主机或大端主机时，如需使用 CE 的 `All` 类型一键搜索，可勾选 **`All类型搜索扩展 (1B/2B/自定义)`**；该选项默认关闭，恢复原生模式时会执行 CE 原设置的恢复逻辑。
-5. 打开 **`Configure Memory Mapping`** 查看自动识别结果、启用可选区域或调整映射；可通过 **`Auto Address`** 预览当前识别结果。
+5. 打开 **`Configure Memory Mapping`** 查看自动识别结果、启用可选区域或调整映射。勾选或取消勾选适配器的可选区域不会中断后台跟踪，增量刷新时也会保留；修改地址、Guest 起址、大小或备注文本框会进入手动覆盖模式。可通过 **`Auto Address`** 预览当前识别结果。
 6. 如需配置未内置支持的模拟器，选择 **`Apply Emu Mapping [Manual Setup]`**，设置 Host/Guest 地址范围并保存手动方案。
 7. 如需恢复 CE 原生内存访问，可选择 **`Emulator Memory` → `Restore Native Memory Mode`**。
 8. 如需查看诊断输出，可在 **`About & Updates`** 中启用 **`Enable Debug Log`**。默认情况下控制台日志保持静默。

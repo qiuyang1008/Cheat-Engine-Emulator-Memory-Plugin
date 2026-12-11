@@ -5,7 +5,7 @@
 -- ============================================================================
 if not emurpm then return nil end
 
-local VERSION = "3.0.2"
+local VERSION = "3.1.0"
 
 local ctx = emurpm._ctx or {}
 local MainFormRef = ctx.MainFormRef or getMainForm()
@@ -541,6 +541,29 @@ function emurpm.setAllScanExtState(enableExt)
       return false
     end
 
+    local allEnabled = cur.byte and cur.word and cur.custom
+    local settingsValue = emurpm.settings and emurpm.settings.Value or nil
+    if emurpm.savedAllScanState == nil and settingsValue
+       and settingsValue["all_backup_active"] == "1" then
+      emurpm.savedAllScanState = {
+        byte   = settingsValue["all_backup_byte"] == "1",
+        word   = settingsValue["all_backup_word"] == "1",
+        custom = settingsValue["all_backup_custom"] == "1",
+        noop   = false
+      }
+    end
+
+    if emurpm.savedAllScanState == nil and allEnabled then
+      emurpm.savedAllScanState = { noop = true }
+      return true
+    end
+    if emurpm.savedAllScanState ~= nil and allEnabled then
+      return true
+    end
+    if emurpm.savedAllScanState ~= nil and emurpm.savedAllScanState.noop == true then
+      emurpm.savedAllScanState = nil
+    end
+
     local okReg, ceReg = pcall(function()
       return getSettings and getSettings() or nil
     end)
@@ -549,17 +572,27 @@ function emurpm.setAllScanExtState(enableExt)
       return false
     end
 
-    local allEnabled = cur.byte and cur.word and cur.custom
-    local saved = emurpm.savedAllScanState
+    local newBackup = false
     local pendingSaved = nil
-    if saved == nil then
-      if allEnabled then
-        pendingSaved = { noop = true }
-      else
-        pendingSaved = { byte = cur.byte, word = cur.word, custom = cur.custom, noop = false }
+    if emurpm.savedAllScanState == nil then
+      settingsValue = emurpm.settings and emurpm.settings.Value or nil
+      if not settingsValue then
+        logAllScanStateError("[EmuRPM] Unable to access the All-scan recovery settings; skipped expansion.")
+        return false
       end
-    elseif saved.noop and not allEnabled then
       pendingSaved = { byte = cur.byte, word = cur.word, custom = cur.custom, noop = false }
+      local backupOk = pcall(function()
+        settingsValue["all_backup_byte"] = pendingSaved.byte and "1" or "0"
+        settingsValue["all_backup_word"] = pendingSaved.word and "1" or "0"
+        settingsValue["all_backup_custom"] = pendingSaved.custom and "1" or "0"
+        settingsValue["all_backup_active"] = "1"
+      end)
+      if not backupOk then
+        pcall(function() settingsValue["all_backup_active"] = "0" end)
+        logAllScanStateError("[EmuRPM] Failed to save the All-scan recovery backup; skipped expansion.")
+        return false
+      end
+      newBackup = true
     end
 
     local okWrite = pcall(function()
@@ -573,31 +606,15 @@ function emurpm.setAllScanExtState(enableExt)
         ceReg.Value["AllWord"] = cur.word and 1 or 0
         ceReg.Value["AllCustom"] = cur.custom and 1 or 0
       end)
+      if newBackup and settingsValue then
+        pcall(function() settingsValue["all_backup_active"] = "0" end)
+      end
       logAllScanStateError("[EmuRPM] Failed to write CE All-scan settings; skipped All-scan expansion.")
       return false
     end
 
-    local backupOk = true
-    if pendingSaved then
+    if newBackup then
       emurpm.savedAllScanState = pendingSaved
-      local settingsValue = emurpm.settings and emurpm.settings.Value or nil
-      if settingsValue then
-        backupOk = pcall(function()
-          if pendingSaved.noop then
-            settingsValue["all_backup_active"] = "0"
-            settingsValue["all_backup_byte"] = "0"
-            settingsValue["all_backup_word"] = "0"
-            settingsValue["all_backup_custom"] = "0"
-          else
-            settingsValue["all_backup_byte"] = pendingSaved.byte and "1" or "0"
-            settingsValue["all_backup_word"] = pendingSaved.word and "1" or "0"
-            settingsValue["all_backup_custom"] = pendingSaved.custom and "1" or "0"
-            settingsValue["all_backup_active"] = "1"
-          end
-        end)
-      elseif not pendingSaved.noop then
-        backupOk = false
-      end
     end
 
     local refreshOk = pcall(function()
@@ -614,10 +631,6 @@ function emurpm.setAllScanExtState(enableExt)
         if emurpm.setEmuPointer then emurpm.setEmuPointer() end
         if ctx.enforceFastScanGuard then ctx.enforceFastScanGuard() end
       end)
-    end
-    if not backupOk then
-      logAllScanStateError("[EmuRPM] Failed to save the All-scan recovery backup.")
-      return false
     end
     return true
   end

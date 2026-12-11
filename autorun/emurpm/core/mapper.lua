@@ -5,11 +5,12 @@
 -- ============================================================================
 if not emurpm then return nil end
 
-local VERSION = "3.0.1"
+local VERSION = "3.1.0"
 
 -- ==================== 1. 全局变量清理与适配器注册中心 ====================
 function emurpm.clearEmuGlobals()
   emurpm.adapterNoteSpecs = {}
+  emurpm.adapterSlotKeys = {}
   local hardMax = emurpm.HARD_MAX_REGIONS or 128
   for i = 1, hardMax do
     _G["EmuBase" .. i]   = nil
@@ -26,6 +27,16 @@ function emurpm.clearEmuGlobals()
   EmuTypeDBE    = nil
   EmuNoFastScan = nil
   EmuPtrMode    = nil
+end
+
+local function makeRegionOverrideKey(adapter, r)
+  local adId = (adapter and adapter.id) or "unknown"
+  local nKey = (type(r.noteKey) == "string" and r.noteKey ~= "") and r.noteKey or tostring(r.note or "")
+  local argTag = ""
+  if type(r.noteArgs) == "table" and #r.noteArgs > 0 then
+    argTag = tostring(r.noteArgs[1])
+  end
+  return string.format("%s|%s|%s|%X", adId, nKey, argTag, tonumber(r.addr) or 0)
 end
 
 function emurpm.registerAdapter(def)
@@ -285,6 +296,7 @@ function emurpm.populateFormFromGlobals(regionCount, sourceTag)
 
   emurpm.formSource       = sourceTag or "adapter"
   emurpm.formDirtyManual  = false
+  emurpm.formTextDirty    = false
   emurpm.isPopulatingForm = prevPop
 end
 
@@ -306,6 +318,7 @@ function emurpm.syncAdapterRegions(adapter, regionList, scanOpts, previewOnly)
   local hardMax = emurpm.HARD_MAX_REGIONS or 128
   local unpackFn = table.unpack or unpack
   local noteSpecs = {}
+  local slotKeys = {}
   local preserveUserPtrMode = nil
   if (not previewOnly) and emurpm.isActive and emurpm.activeAdapter == adapter
      and emurpm.userPtrMode and emurpm.userPtrMode ~= "auto" then
@@ -334,6 +347,13 @@ function emurpm.syncAdapterRegions(adapter, regionList, scanOpts, previewOnly)
         _G["EmuBase" .. slot]   = r.base
         _G["EmuAddr" .. slot]   = r.addr or 0
         _G["EmuSize" .. slot]   = (r.size == nil) and 0 or r.size
+        local ovKey = makeRegionOverrideKey(adapter, r)
+        slotKeys[slot] = ovKey
+        local effEnable = (r.enable ~= false)
+        if (not previewOnly) and emurpm.adapterEnableOverrides
+           and emurpm.adapterEnableOverrides[ovKey] ~= nil then
+          effEnable = (emurpm.adapterEnableOverrides[ovKey] == true)
+        end
         if type(r.noteKey) == "string" and r.noteKey ~= "" then
           local fallback = r.noteFallback or r.note or ""
           if type(r.noteArgs) == "table" and #r.noteArgs > 0 then
@@ -349,7 +369,7 @@ function emurpm.syncAdapterRegions(adapter, regionList, scanOpts, previewOnly)
         else
           _G["EmuNote" .. slot] = r.note or ""
         end
-        _G["EmuEnable" .. slot] = (r.enable ~= false)
+        _G["EmuEnable" .. slot] = effEnable
       end
     end
   end
@@ -357,11 +377,13 @@ function emurpm.syncAdapterRegions(adapter, regionList, scanOpts, previewOnly)
   if previewOnly then
     emurpm.populateFormFromGlobals(slot, "adapter")
     emurpm.adapterNoteSpecs = noteSpecs
+    emurpm.adapterSlotKeys = slotKeys
     if emurpm.refreshResolvedLabels then emurpm.refreshResolvedLabels() end
     return slot
   else
     emurpm.applyGlobals(slot, { fromAdapter = adapter, preserveUserPtrMode = preserveUserPtrMode })
     emurpm.adapterNoteSpecs = noteSpecs
+    emurpm.adapterSlotKeys = slotKeys
     return slot
   end
 end
@@ -645,6 +667,8 @@ function emurpm.restoreNativeMode(keepAdapter)
     emurpm.stopActiveAdapter()
     emurpm.runMode = "idle"
     emurpm.forcedPtrMode = nil
+    emurpm.adapterEnableOverrides = {}
+    emurpm.adapterSlotKeys = {}
   end
 
   if onAPIPointerChange then

@@ -4,7 +4,7 @@ if not emurpm then return nil end
 local adapter = {
   id       = "ppsspp",
   name     = "PPSSPP",
-  version  = "2.1.0",
+  version  = "2.2.0",
   priority = 50
 }
 
@@ -36,6 +36,75 @@ local PSP_SIZE_USER_32M   = 0x01800000
 local PSP_SIZE_USER_64M   = 0x03800000
 
 local WM_USER_GET_BASE_POINTER = 0xB118
+
+local function getUser32Export(name)
+  if not getAddressSafe then return nil end
+  local ok, addr = pcall(getAddressSafe, "user32." .. name, true)
+  if ok and type(addr) == "number" and addr ~= 0 then return addr end
+  return nil
+end
+
+local function findPpssppWindowForCurrentPid()
+  local curPid = tonumber(getOpenedProcessID()) or 0
+  if curPid == 0 then return 0 end
+
+  local fnFind = getUser32Export("FindWindowExA")
+  local fnGetPid = getUser32Export("GetWindowThreadProcessId")
+  if fnFind and fnGetPid and executeCodeLocalEx and createMemoryStream
+     and writeBytesLocal and writeIntegerLocal and readIntegerLocal then
+    local okStream, ms = pcall(createMemoryStream)
+    if not okStream or not ms then return 0 end
+    local okFind, matched = pcall(function()
+      ms.Size = 16
+      writeBytesLocal(ms.Memory, { 0x50, 0x50, 0x53, 0x53, 0x50, 0x50, 0x57, 0x6E, 0x64, 0 })
+      local outPid = ms.Memory + 12
+      local previousHwnd = 0
+      for _ = 1, 32 do
+        local hwnd = tonumber(executeCodeLocalEx(fnFind, 0, previousHwnd, ms.Memory, 0)) or 0
+        if hwnd == 0 then return 0 end
+        writeIntegerLocal(outPid, 0)
+        executeCodeLocalEx(fnGetPid, hwnd, outPid)
+        if readIntegerLocal(outPid) == curPid then return hwnd end
+        previousHwnd = hwnd
+      end
+      return 0
+    end)
+    pcall(function() ms.destroy() end)
+    if okFind then return tonumber(matched) or 0 end
+    return 0
+  end
+
+  if findWindow then return findWindow("PPSSPPWnd", nil) or 0 end
+  return 0
+end
+
+local function sendPpssppMsgWithTimeout(hwnd, wParam, lParam)
+  local fnTimeout = getUser32Export("SendMessageTimeoutW")
+  if fnTimeout then
+    if not (executeCodeLocalEx and createMemoryStream and writeBytesLocal and readIntegerLocal) then
+      return nil
+    end
+    local okStream, resBuf = pcall(createMemoryStream)
+    if not okStream or not resBuf then return nil end
+    local okSend, value = pcall(function()
+      resBuf.Size = 8
+      writeBytesLocal(resBuf.Memory, { 0, 0, 0, 0, 0, 0, 0, 0 })
+      local sent = executeCodeLocalEx(fnTimeout, hwnd, WM_USER_GET_BASE_POINTER,
+        wParam, lParam, 0x0002, 200, resBuf.Memory)
+      if type(sent) ~= "number" or sent == 0 then return nil end
+      return readIntegerLocal(resBuf.Memory)
+    end)
+    pcall(function() resBuf.destroy() end)
+    if okSend then return value end
+    return nil
+  end
+
+  if sendMessage then
+    local okSend, value = pcall(sendMessage, hwnd, WM_USER_GET_BASE_POINTER, wParam, lParam)
+    if okSend then return value end
+  end
+  return nil
+end
 
 local ALL_SYMS = {
   "pPspMemoryBase", "PspArenaBase",
@@ -78,14 +147,13 @@ local function handleGameClosed()
 end
 
 local function queryBaseViaWindowMessage()
-  if not findWindow or not sendMessage then return nil, false end
-  local hwnd = findWindow("PPSSPPWnd", nil)
+  local hwnd = findPpssppWindowForCurrentPid()
   if not hwnd or hwnd == 0 then return nil, false end
 
   if state.staticBasePtr == 0 then
-    local ptrLo = sendMessage(hwnd, WM_USER_GET_BASE_POINTER, 0, 2)
-    local ptrHi = sendMessage(hwnd, WM_USER_GET_BASE_POINTER, 0, 3)
-    if ptrLo and ptrHi then
+    local ptrLo = sendPpssppMsgWithTimeout(hwnd, 0, 2)
+    local ptrHi = sendPpssppMsgWithTimeout(hwnd, 0, 3)
+    if ptrLo ~= nil and ptrHi ~= nil then
       local staticAddr = (ptrLo & 0xFFFFFFFF) | ((ptrHi & 0xFFFFFFFF) << 32)
       if isValidPtr(staticAddr, true) then
         state.staticBasePtr = staticAddr
@@ -102,9 +170,9 @@ local function queryBaseViaWindowMessage()
     end
   end
 
-  local valLo = sendMessage(hwnd, WM_USER_GET_BASE_POINTER, 0, 0)
-  local valHi = sendMessage(hwnd, WM_USER_GET_BASE_POINTER, 0, 1)
-  if valLo and valHi then
+  local valLo = sendPpssppMsgWithTimeout(hwnd, 0, 0)
+  local valHi = sendPpssppMsgWithTimeout(hwnd, 0, 1)
+  if valLo ~= nil and valHi ~= nil then
     local baseVal = (valLo & 0xFFFFFFFF) | ((valHi & 0xFFFFFFFF) << 32)
     if isValidPtr(baseVal, true) then
       return baseVal, false
@@ -165,8 +233,8 @@ local function verifyPspArenaAndSize(arenaBase, rwMap, skipTitle)
   local gameTitle = "PSP Game"
   if not skipTitle then
     pcall(function()
-      if findWindow and getWindowCaption then
-        local hwnd = findWindow("PPSSPPWnd", nil)
+      if getWindowCaption then
+        local hwnd = findPpssppWindowForCurrentPid()
         if hwnd and hwnd ~= 0 then
           local cap = getWindowCaption(hwnd)
           if cap and cap ~= "" then

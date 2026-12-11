@@ -4,7 +4,7 @@
 return {
   code        = "zh_cn",
   name        = "简体中文",
-  version     = "2.0.0",
+  version     = "2.1.0",
   winLangIds  = { 0x04 }, -- LANG_CHINESE
   ceFolderPat = { "zh", "cn", "chinese" },
   strings     = {
@@ -39,6 +39,7 @@ return {
     status_autoscan_ok        = "✔ 已通过 %s 完成自动寻址（预览 %d 个区域）— 点击“应用映射”生效。",
     status_autoscan_wait      = "◐ 已识别 %s，暂未检测到运行中的游戏 — 点击“应用映射”进入后台监听。",
     status_autoscan_unavail   = "○ 当前进程无内置自动寻址插件，请手动配置。",
+    status_allscan_fail       = "⚠ 更新 CE 的 All 扫描设置失败（可开启调试日志排查）。",
     status_saved_manual       = "✔ 已为进程 %s 保存手动配置",
     status_cleared_manual     = "✔ 已清除进程 %s 的手动配置记录",
     status_save_dynamic_warn  = "⚠ 当前为自动寻址动态变量 (EmuBase*)，仅本局有效；如需持久化请填静态表达式。",
@@ -69,7 +70,7 @@ return {
     ptr_short_mips            = "MIPS 小端",
     ptr_short_be              = "大端",
     cb_no_fastscan            = "关闭快速扫描功能",
-    cb_ext_all_scan           = "All类型搜索扩展 (1B/2B/自定义)",
+    cb_ext_all_scan           = "All类型搜索扩展",
     cb_auto_activate          = "附加进程时自动应用映射",
     btn_save                  = "保存配置",
     btn_apply                 = "应用映射",
@@ -180,8 +181,8 @@ return {
     note_snes_rom_kb          = "SFC只读ROM %dKB (SnesROM)",
     note_snes_sa1_iram        = "SA-1内部RAM (CoprocRAM)",
     note_snes_coproc          = "SFC协处理器 (CoprocRAM)",
-    note_snes_cx4             = "CX4协处理器RAM 8KB (SnesCoprocRAM)",
-    note_snes_obc1            = "OBC1协处理器RAM 8KB (SnesCoprocRAM)",
+    note_snes_cx4             = "CX4协处理器RAM 8KB(SnesCoprocRAM)",
+    note_snes_obc1            = "OBC1协处理器RAM 8KB(SnesCoprocRAM)",
     note_sgb_wram             = "SGB主内存 (GbWRAM)",
     note_sgb_hram             = "SGB高速零页 (GbHRAM)",
     note_sgb_sram             = "SGB存档RAM (GbSRAM)",

@@ -5,7 +5,7 @@
 -- ============================================================================
 if not emurpm then return nil end
 
-local VERSION = "3.0.2"
+local VERSION = "3.1.0"
 
 local ctx = emurpm._ctx or {}
 local CA_HIDE = ctx.CA_HIDE or caHide or 1
@@ -129,6 +129,13 @@ function emurpm.markManualDirty()
   end
 end
 
+function emurpm.markManualTextDirty()
+  if (not emurpm.isBuildingForm) and (not emurpm.isPopulatingForm) then
+    emurpm.formDirtyManual = true
+    emurpm.formTextDirty = true
+  end
+end
+
 function emurpm.syncGroupCheckboxState(i)
   if not frmEmuMemory or not frmEmuMemory.groups or not frmEmuMemory.groups[i] then return end
   local grp = frmEmuMemory.groups[i]
@@ -236,12 +243,12 @@ function emurpm.createSingleRowControls(i)
   btnRowClear.Caption = "×"
   btnRowClear.OnClick = function()
     emurpm.clearSingleRow(i)
-    emurpm.markManualDirty()
+    emurpm.markManualTextDirty()
   end
 
   local function onEditChanged()
     emurpm.syncGroupCheckboxState(i)
-    emurpm.markManualDirty()
+    emurpm.markManualTextDirty()
   end
   edtBase.OnChange = onEditChanged
   edtVirt.OnChange = onEditChanged
@@ -616,7 +623,7 @@ function emurpm.buildEmuForm()
     if emurpm.isActive and emurpm.setAllScanExtState then
       local updated = emurpm.setAllScanExtState(cbExtAllScan.Checked)
       if not updated then
-        emurpm.showTempStatusFeedback("[EmuRPM] Failed to update CE All-scan settings.", 0x0000CC)
+        emurpm.showTempStatusFeedback(emurpm.T("status_allscan_fail"), 0x0000CC)
       end
     end
   end
@@ -694,15 +701,17 @@ function emurpm.buildEmuForm()
       grp.cbEnable.Checked = wasChecked
     end
     emurpm.isPopulatingForm = prevPop
-    emurpm.markManualDirty()
+    emurpm.markManualTextDirty()
     if frmEmuMemory.relayout then frmEmuMemory.relayout() end
     if emurpm.refreshResolvedLabels then emurpm.refreshResolvedLabels() end
   end
 
   btnClear.OnClick = function()
     emurpm.clearAll()
+    emurpm.adapterEnableOverrides = {}
+    emurpm.adapterSlotKeys = {}
     emurpm.formSource = "manual"
-    emurpm.markManualDirty()
+    emurpm.markManualTextDirty()
   end
 
   btnSave.OnClick = function()
@@ -1306,6 +1315,7 @@ function emurpm.loadManualProfileToForm(procKey)
 
   emurpm.formSource       = "manual"
   emurpm.formDirtyManual  = false
+  emurpm.formTextDirty    = false
   emurpm.isPopulatingForm = prevPop
 
   if frmEmuMemory.relayout then frmEmuMemory.relayout() end
@@ -1349,6 +1359,7 @@ function emurpm.startAdapter(adapter)
   emurpm.activeAdapter   = adapter
   emurpm.formSource      = "adapter"
   emurpm.formDirtyManual = false
+  emurpm.formTextDirty   = false
   emurpm.runMode         = "adapter_wait"
 
   local ok, err = pcall(adapter.start)
@@ -1375,6 +1386,8 @@ function emurpm.resumePreviewPausedAdapter()
 end
 
 function emurpm.runAutoAddressPreview()
+  emurpm.adapterEnableOverrides = {}
+  emurpm.adapterSlotKeys = {}
   if getOpenedProcessID() == 0 then
     emurpm.showTempStatusFeedback(emurpm.T("log_need_process"), 0x0055CC)
     return
@@ -1402,6 +1415,7 @@ function emurpm.runAutoAddressPreview()
 
   emurpm.formSource      = "adapter"
   emurpm.formDirtyManual = false
+  emurpm.formTextDirty   = false
   if type(slotCount) == "number" and slotCount > 0 then
     emurpm.showTempStatusFeedback(emurpm.T("status_autoscan_ok", ad.name, slotCount), 0x1B7F2A)
   else
@@ -1418,9 +1432,24 @@ function emurpm.handleFormApplyClick(sender)
     return
   end
 
-  -- 场景 B：刚点过“自动寻址”且未手动改过参数 -> 切换回完整插件全自动模式
-  if emurpm.matchedAdapter and emurpm.formSource == "adapter" and (not emurpm.formDirtyManual) then
-    emurpm.startAdapter(emurpm.matchedAdapter)
+  -- 场景 B：适配器全自动模式，仅区域勾选可保存为稳定指纹覆盖
+  if emurpm.matchedAdapter and emurpm.formSource == "adapter" and (not emurpm.formTextDirty) then
+    if emurpm.formDirtyManual then
+      for i = 1, emurpm.MAX_REGIONS do
+        local grp = frmEmuMemory and frmEmuMemory.groups and frmEmuMemory.groups[i]
+        local slotKey = emurpm.adapterSlotKeys and emurpm.adapterSlotKeys[i]
+        if slotKey and grp and grp.cbEnable and grp.cbEnable.Enabled then
+          emurpm.adapterEnableOverrides[slotKey] = grp.cbEnable.Checked
+        end
+      end
+    end
+    emurpm.formDirtyManual = false
+    if emurpm.isActive and emurpm.activeAdapter == emurpm.matchedAdapter
+       and emurpm.runMode == "adapter_active" then
+      emurpm.emuSetAddress(sender, { fromAdapter = emurpm.activeAdapter })
+    else
+      emurpm.startAdapter(emurpm.matchedAdapter)
+    end
     return
   end
 
@@ -1524,6 +1553,9 @@ end
 
 function emurpm.onProcessChanged()
   emurpm.pausedForPreview = false
+  emurpm.adapterEnableOverrides = {}
+  emurpm.adapterSlotKeys = {}
+  emurpm.formTextDirty = false
   local needCleanup = emurpm.isActive or emurpm.pendingNativeCleanup
                    or (emurpm.savedFastScanState ~= nil)
                    or (emurpm.savedAllScanState ~= nil)
@@ -1546,6 +1578,7 @@ function emurpm.onProcessChanged()
     emurpm.runMode         = "idle"
     emurpm.formSource      = "manual"
     emurpm.formDirtyManual = false
+    emurpm.formTextDirty   = false
     emurpm.updateStatusUI()
     return
   end
@@ -1560,12 +1593,14 @@ function emurpm.onProcessChanged()
   if emurpm.matchedAdapter then
     emurpm.formSource      = "adapter"
     emurpm.formDirtyManual = false
+    emurpm.formTextDirty   = false
     if autoApply then
       emurpm.startAdapter(emurpm.matchedAdapter)
     end
   else
     emurpm.formSource      = "manual"
     emurpm.formDirtyManual = false
+    emurpm.formTextDirty   = false
     if emurpm.hasSavedManualProfile(emurpm.currentProcKey) then
       emurpm.loadManualProfileToForm(emurpm.currentProcKey)
       if autoApply then
@@ -2001,7 +2036,12 @@ end
 
 -- 仅重载语言包、适配器与更新器，绝不在运行期重载 core/hooks.lua 防止钩子内存释放竞态
 function emurpm.reloadPlugins()
+  local prevRunMode        = emurpm.runMode
+  local prevActiveId       = emurpm.activeAdapter and emurpm.activeAdapter.id or nil
+  local prevWasActive      = emurpm.isActive
   local preserveManualForm = (emurpm.formSource == "manual" and emurpm.formDirtyManual)
+                          or (prevRunMode == "manual_active")
+                          or (prevRunMode == "adapter_manual")
   emurpm.loadLanguagePacks()
   emurpm.resolveActiveLang()
   emurpm.loadAdapters()
@@ -2011,9 +2051,30 @@ function emurpm.reloadPlugins()
     emurpm.currentProcKey = emurpm.getCurrentProcessKey()
     emurpm.matchedAdapter = emurpm.detectMatchedAdapter(emurpm.currentProcKey)
     if emurpm.refreshResolvedLabels then emurpm.refreshResolvedLabels() end
-    emurpm.updateStatusUI()
+    if prevWasActive and getOpenedProcessID() ~= 0 then
+      emurpm.runMode = (prevRunMode == "adapter_manual" and emurpm.matchedAdapter)
+                    and "adapter_manual" or "manual_active"
+      emurpm.emuSetAddress()
+    else
+      emurpm.updateStatusUI()
+    end
   else
+    local savedOverrides = emurpm.adapterEnableOverrides
+    local savedUserPtr = emurpm.userPtrMode
     emurpm.onProcessChanged()
+    if getOpenedProcessID() ~= 0
+       and (prevRunMode == "adapter_active" or prevRunMode == "adapter_wait")
+       and emurpm.runMode == "idle" then
+      local targetAd = (prevActiveId and emurpm.adapterMap[prevActiveId]) or emurpm.matchedAdapter
+      if targetAd then
+        emurpm.adapterEnableOverrides = savedOverrides or {}
+        emurpm.startAdapter(targetAd)
+        if savedUserPtr and savedUserPtr ~= "auto" then
+          emurpm.setPtrModeComboSelection(savedUserPtr)
+          if emurpm.isActive then emurpm.applyLivePtrMode() end
+        end
+      end
+    end
   end
 end
 

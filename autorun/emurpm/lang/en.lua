@@ -4,7 +4,7 @@
 return {
   code        = "en",
   name        = "English",
-  version     = "2.0.0",
+  version     = "2.1.0",
   winLangIds  = { 0x09 }, -- LANG_ENGLISH
   ceFolderPat = { "en_", "en-", "english" },
   strings     = {
@@ -39,6 +39,7 @@ return {
     status_autoscan_ok        = "✔ Auto-addressed via %s (%d regions) — click Apply to activate.",
     status_autoscan_wait      = "◐ %s detected, no running game yet — click Apply to listen.",
     status_autoscan_unavail   = "○ No built-in adapter for current process; please configure manually.",
+    status_allscan_fail       = "⚠ Failed to update CE 'All' scan settings (check Debug Log).",
     status_saved_manual       = "✔ Saved manual profile for: %s",
     status_cleared_manual     = "✔ Cleared saved manual profile for: %s",
     status_save_dynamic_warn  = "⚠ EmuBase* variables are session-only; use static expressions to save.",
@@ -69,7 +70,7 @@ return {
     ptr_short_mips            = "MIPS LE",
     ptr_short_be              = "Big Endian",
     cb_no_fastscan            = "Disable Fast Scan",
-    cb_ext_all_scan           = "Expand 'All' Scan (1B/2B/Custom)",
+    cb_ext_all_scan           = "Expand 'All' Scan",
     cb_auto_activate          = "Auto-apply mapping on process attach",
     btn_save                  = "Save",
     btn_apply                 = "Apply",

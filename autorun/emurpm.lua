@@ -11,7 +11,7 @@
 -- ============================================================================
 
 emurpm = emurpm or {}
-emurpm.VERSION = "3.0.2"
+emurpm.VERSION = "3.1.0"
 emurpm.META = {
   author = "Riki",
   github = "https://github.com/qiuyang1008/Cheat-Engine-Emulator-Memory-Plugin",
@@ -47,8 +47,11 @@ emurpm.adapterMap           = {}
 emurpm.matchedAdapter       = nil
 emurpm.activeAdapter        = nil
 emurpm.runMode              = "idle" -- idle | adapter_wait | adapter_active | adapter_manual | manual_active
-emurpm.formSource           = "manual" -- manual | adapter
-emurpm.formDirtyManual      = false
+emurpm.formSource             = "manual" -- manual | adapter
+emurpm.formDirtyManual        = false
+emurpm.formTextDirty          = false
+emurpm.adapterEnableOverrides = {}
+emurpm.adapterSlotKeys        = {}
 emurpm.currentProcKey       = ""
 emurpm.lastOpenedPid        = getOpenedProcessID() or 0
 emurpm.pendingNativeCleanup = false

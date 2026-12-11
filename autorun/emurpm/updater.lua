@@ -9,7 +9,7 @@
 if not emurpm then return nil end
 
 local updater = {
-  VERSION = "2.0.2",
+  VERSION = "2.1.0",
   BRANCH  = "main",
   isBusy  = false
 }
@@ -444,15 +444,29 @@ local function downloadAndInstall(repo, pendingList, aboutForm)
         end
       end
 
+      if failCount == 0 then
+        for _, entry in ipairs(staged) do
+          local fullPath = emurpm.AUTORUN_DIR .. entry.item.relPath:gsub("/", "\\")
+          entry.fullPath = fullPath
+          entry.tmpPath  = fullPath .. ".tmp"
+          entry.bakPath  = fullPath .. ".bak"
+        end
+      end
+
       local dirError = nil
       if failCount == 0 then
         -- 落盘前在主线程为所有新增子目录逐级建文件夹（支持中文路径）
         synchronize(function()
           for _, entry in ipairs(staged) do
-            local created, failedDir = ensureRelParentDirs(entry.item.relPath)
-            if not created then
-              dirError = entry.item.relPath .. ": cannot create directory: " .. tostring(failedDir)
-              break
+            local existingF = io.open(entry.fullPath, "rb")
+            if existingF then
+              existingF:close()
+            else
+              local created, failedDir = ensureRelParentDirs(entry.item.relPath)
+              if not created then
+                dirError = entry.item.relPath .. ": cannot create directory: " .. tostring(failedDir)
+                break
+              end
             end
           end
         end)
@@ -467,13 +481,6 @@ local function downloadAndInstall(repo, pendingList, aboutForm)
       end
 
       if failCount == 0 then
-        for _, entry in ipairs(staged) do
-          local fullPath = emurpm.AUTORUN_DIR .. entry.item.relPath:gsub("/", "\\")
-          entry.fullPath = fullPath
-          entry.tmpPath  = fullPath .. ".tmp"
-          entry.bakPath  = fullPath .. ".bak"
-        end
-
         local stage1Error = nil
         for _, entry in ipairs(staged) do
           local f, openErr = io.open(entry.tmpPath, "wb")

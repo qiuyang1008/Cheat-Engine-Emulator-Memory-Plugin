@@ -4,7 +4,7 @@
 -- ============================================================================
 if not emurpm then return nil end
 
-local VERSION = "3.0.0"
+local VERSION = "3.1.0"
 
 local ctx = emurpm._ctx or {}
 local MainFormRef = ctx.MainFormRef or getMainForm()
@@ -53,7 +53,8 @@ local BUILTIN_EN_FALLBACK = {
   ptr_short_mips            = "MIPS LE",
   ptr_short_be              = "Big Endian",
   cb_no_fastscan            = "Disable Fast Scan",
-  cb_ext_all_scan           = "Expand 'All' Scan (1B/2B/Custom)",
+  cb_ext_all_scan           = "Expand 'All' Scan",
+  status_allscan_fail       = "⚠ Failed to update CE 'All' scan settings (check Debug Log).",
   cb_auto_activate          = "Auto-apply mapping on process attach",
   btn_save                  = "Save",
   btn_apply                 = "Apply",
@@ -112,11 +113,12 @@ function emurpm.detectAutoLang()
     end
   end)
   if ceTrans ~= "" then
+    local ceTransLeaf = ceTrans:gsub("[\\/]+$", ""):match("([^\\/]+)$") or ceTrans
     for _, code in ipairs(emurpm.langOrder) do
       local pack = emurpm.langPacks[code]
       if pack and type(pack.ceFolderPat) == "table" then
         for _, pat in ipairs(pack.ceFolderPat) do
-          if ceTrans:find(pat:lower(), 1, true) then
+          if ceTransLeaf:find(pat:lower(), 1, true) then
             return code
           end
         end
@@ -124,21 +126,18 @@ function emurpm.detectAutoLang()
     end
   end
 
-  -- 2. 检测 CE 主菜单是否包含中文字符（兼容改名翻译目录）
+  -- 2. 检测 CE 主菜单中的中文菜单名称（兼容改名翻译目录）
   if emurpm.langPacks["zh_cn"] then
-    local hasCjkMenu = false
+    local hasZhMenu = false
     pcall(function()
       if MainFormRef and MainFormRef.Menu and MainFormRef.Menu.Items and MainFormRef.Menu.Items.Count > 0 then
-        local cap = tostring(MainFormRef.Menu.Items[0].Caption or "")
-        for i = 1, #cap do
-          if cap:byte(i) >= 0xE4 then
-            hasCjkMenu = true
-            break
-          end
+        local cap = tostring(MainFormRef.Menu.Items[0].Caption or ""):gsub("&", "")
+        if cap:find("文件", 1, true) or cap:find("檔案", 1, true) then
+          hasZhMenu = true
         end
       end
     end)
-    if hasCjkMenu then return "zh_cn" end
+    if hasZhMenu then return "zh_cn" end
   end
 
   -- 3. 若 CE 为英文原版，检测 Windows 用户界面主语言 (GetUserDefaultUILanguage)
