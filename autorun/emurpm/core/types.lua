@@ -5,7 +5,7 @@
 -- ============================================================================
 if not emurpm then return nil end
 
-local VERSION = "3.1.0"
+local VERSION = "3.2.0"
 
 local ctx = emurpm._ctx or {}
 local MainFormRef = ctx.MainFormRef or getMainForm()
@@ -601,13 +601,15 @@ function emurpm.setAllScanExtState(enableExt)
       ceReg.Value["AllCustom"] = 1
     end)
     if not okWrite then
-      pcall(function()
+      local rbOk = pcall(function()
         ceReg.Value["AllByte"] = cur.byte and 1 or 0
         ceReg.Value["AllWord"] = cur.word and 1 or 0
         ceReg.Value["AllCustom"] = cur.custom and 1 or 0
       end)
-      if newBackup and settingsValue then
+      if rbOk and newBackup and settingsValue then
         pcall(function() settingsValue["all_backup_active"] = "0" end)
+      elseif not rbOk then
+        logAllScanStateError("[EmuRPM] Failed to roll back CE All-scan settings; kept the recovery backup.")
       end
       logAllScanStateError("[EmuRPM] Failed to write CE All-scan settings; skipped All-scan expansion.")
       return false

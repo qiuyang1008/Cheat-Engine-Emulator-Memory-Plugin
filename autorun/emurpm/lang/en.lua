@@ -4,7 +4,7 @@
 return {
   code        = "en",
   name        = "English",
-  version     = "2.1.0",
+  version     = "2.2.0",
   winLangIds  = { 0x09 }, -- LANG_ENGLISH
   ceFolderPat = { "en_", "en-", "english" },
   strings     = {
@@ -57,6 +57,8 @@ return {
     skip_origin_conflict      = "Skipped: default 0x0 conflicts with Region %d",
     skip_overlap              = "Skipped: overlaps with Region %d",
     skip_zero_span            = "Skipped: available span is 0",
+    skip_invalid_virt         = "Invalid virtual address",
+    skip_invalid_size         = "Invalid region size",
     lbl_ext_types             = "Extra Value Types:",
     lbl_ptr_mode              = "32-bit Pointer Mode:",
     ptr_mode_auto             = "Auto",
@@ -97,6 +99,7 @@ return {
     about_update_not_ready    = "Updater module (emurpm/updater.lua) is not configured yet.",
     about_update_available    = "New version available! Click 'Check for Updates' to update.",
     about_update_latest       = "You are already on the latest version.",
+    about_update_unchecked    = "Not checked yet. Click 'Check for Updates' to check.",
     about_reloaded            = "Reloaded %d adapters and %d language packs.",
     about_git_copied          = "GitHub URL copied to clipboard.",
     upd_checking              = "Checking for updates...",

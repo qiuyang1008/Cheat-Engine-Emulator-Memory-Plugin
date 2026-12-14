@@ -4,7 +4,7 @@
 -- ============================================================================
 if not emurpm then return nil end
 
-local VERSION = "3.1.0"
+local VERSION = "3.2.0"
 
 local ctx = emurpm._ctx or {}
 local MainFormRef = ctx.MainFormRef or getMainForm()
@@ -40,6 +40,8 @@ local BUILTIN_EN_FALLBACK = {
   row_region                = "Region %d",
   val_prefix                = "Val: 0x%X",
   val_prefix_reason         = "Val: 0x%X (%s)",
+  skip_invalid_virt         = "Invalid virtual address",
+  skip_invalid_size         = "Invalid region size",
   lbl_ext_types             = "Extra Value Types:",
   lbl_ptr_mode              = "32-bit Pointer Mode:",
   ptr_mode_auto             = "Auto",
@@ -56,6 +58,7 @@ local BUILTIN_EN_FALLBACK = {
   cb_ext_all_scan           = "Expand 'All' Scan",
   status_allscan_fail       = "⚠ Failed to update CE 'All' scan settings (check Debug Log).",
   cb_auto_activate          = "Auto-apply mapping on process attach",
+  about_update_unchecked    = "Not checked yet. Click 'Check for Updates' to check.",
   btn_save                  = "Save",
   btn_apply                 = "Apply",
   btn_restore               = "Restore Native",

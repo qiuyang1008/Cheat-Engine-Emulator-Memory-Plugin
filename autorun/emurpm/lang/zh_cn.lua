@@ -4,7 +4,7 @@
 return {
   code        = "zh_cn",
   name        = "简体中文",
-  version     = "2.1.0",
+  version     = "2.2.0",
   winLangIds  = { 0x04 }, -- LANG_CHINESE
   ceFolderPat = { "zh", "cn", "chinese" },
   strings     = {
@@ -57,6 +57,8 @@ return {
     skip_origin_conflict      = "未生效:缺省起址与区域%d冲突",
     skip_overlap              = "未生效:与区域%d重叠",
     skip_zero_span            = "未生效:可用区间为0",
+    skip_invalid_virt         = "虚拟起址无效",
+    skip_invalid_size         = "区域大小无效",
     lbl_ext_types             = "注册扩展数值类型：",
     lbl_ptr_mode              = "32位指针模式：",
     ptr_mode_auto             = "自动",
@@ -97,6 +99,7 @@ return {
     about_update_not_ready    = "更新模块 (emurpm/updater.lua) 尚未接入，配置 GitHub 仓库后即可启用。",
     about_update_available    = "发现新版本！请点击“检查更新”查看详情并更新。",
     about_update_latest       = "当前已是最新版本。",
+    about_update_unchecked    = "尚未检查更新，点击“检查更新”检测新版本。",
     about_reloaded            = "已重新加载 %d 个模拟器插件与 %d 个语言包。",
     about_git_copied          = "已复制 GitHub 链接到剪贴板。",
     upd_checking              = "正在检查更新...",

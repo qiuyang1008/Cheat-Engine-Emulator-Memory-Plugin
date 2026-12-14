@@ -11,7 +11,11 @@
 -- ============================================================================
 
 emurpm = emurpm or {}
-emurpm.VERSION = "3.1.0"
+local prevActiveAdapter = emurpm.activeAdapter
+if prevActiveAdapter and prevActiveAdapter.stop then
+  pcall(prevActiveAdapter.stop)
+end
+emurpm.VERSION = "3.2.0"
 emurpm.META = {
   author = "Riki",
   github = "https://github.com/qiuyang1008/Cheat-Engine-Emulator-Memory-Plugin",
@@ -64,6 +68,10 @@ emurpm.pausedForPreview     = false
 emurpm.hasUpdateAvailable   = false
 emurpm.updater              = nil
 emurpm.adapterNoteSpecs     = {}
+emurpm.hasHookedAPI         = emurpm.hasHookedAPI or false
+emurpm.updaterBusy          = emurpm.updaterBusy or false
+emurpm.updateCheckState     = "idle" -- idle | latest | available | error
+emurpm.previewBackup        = nil
 
 -- 语言包状态
 emurpm.langPacks            = {}
@@ -136,10 +144,7 @@ safeDestroyTimer("statusFeedbackTimer")
 safeDestroyTimer("scrollDragTimer")
 safeDestroyTimer("attachDeferTimer")
 
-if emurpm.activeAdapter and emurpm.activeAdapter.stop then
-  pcall(emurpm.activeAdapter.stop)
-  emurpm.activeAdapter = nil
-end
+emurpm.activeAdapter = nil
 
 if emurpm.OldVarTypeOnChange ~= nil and MainFormRef and MainFormRef.VarType then
   MainFormRef.VarType.OnChange = emurpm.OldVarTypeOnChange
@@ -159,7 +164,7 @@ for _, modName in ipairs(CORE_MODULES) do
   local fullPath = emurpm.CORE_DIR .. modName
   local chunk, loadErr = loadfile(fullPath)
   if not chunk then
-    error(string.format("[EmuRPM] Failed to load core module '%s': %s (check autorun/emurpm/core/)",
+    error(string.format("[EmuRPM] Failed to load core module '%s': %s (check autorun/emurpm/core/; if upgrading from v2.x, download and extract the full Release ZIP)",
       modName, tostring(loadErr)))
   end
   local ok, runErr = pcall(chunk)

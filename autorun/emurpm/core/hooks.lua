@@ -5,7 +5,7 @@
 -- ============================================================================
 if not emurpm then return nil end
 
-local VERSION = "3.0.0"
+local VERSION = "3.2.0"
 
 -- ==================== 1. 公共底层工具库与线程旁路 ====================
 function emurpm.isValidPtr(addr, is64)
@@ -95,6 +95,7 @@ if windows_ReadProcessMemory then
       setAPIPointer(1, windows_ReadProcessMemory)
       setAPIPointer(2, windows_WriteProcessMemory)
       setAPIPointer(3, windows_VirtualQueryEx)
+      emurpm.hasHookedAPI = false
     end
   end
 end
@@ -1086,6 +1087,7 @@ function emurpm.setEmuPointer()
     setAPIPointer(1, pRpm)
     setAPIPointer(2, pWpm)
     setAPIPointer(3, pVqe)
+    emurpm.hasHookedAPI = true
   end
 end
 
@@ -1094,11 +1096,14 @@ function emurpm.emergencyUnhook()
   if emurpm.pauseActiveAdapterTimer then
     emurpm.pauseActiveAdapterTimer()
   end
-  if onAPIPointerChange then pcall(onAPIPointerChange, nil) end
-  if windows_ReadProcessMemory then
-    setAPIPointer(1, windows_ReadProcessMemory)
-    setAPIPointer(2, windows_WriteProcessMemory)
-    setAPIPointer(3, windows_VirtualQueryEx)
+  if emurpm.hasHookedAPI or emurpm.isActive then
+    if onAPIPointerChange then pcall(onAPIPointerChange, nil) end
+    if windows_ReadProcessMemory then
+      setAPIPointer(1, windows_ReadProcessMemory)
+      setAPIPointer(2, windows_WriteProcessMemory)
+      setAPIPointer(3, windows_VirtualQueryEx)
+    end
+    emurpm.hasHookedAPI = false
   end
   local countAddr = getAddressSafe("EmuRegionCount", true)
   if countAddr and countAddr ~= 0 then writeIntegerLocal(countAddr, 0) end

@@ -5,7 +5,7 @@
 -- ============================================================================
 if not emurpm then return nil end
 
-local VERSION = "3.1.0"
+local VERSION = "3.2.0"
 
 local ctx = emurpm._ctx or {}
 local CA_HIDE = ctx.CA_HIDE or caHide or 1
@@ -710,6 +710,7 @@ function emurpm.buildEmuForm()
     emurpm.clearAll()
     emurpm.adapterEnableOverrides = {}
     emurpm.adapterSlotKeys = {}
+    emurpm.previewBackup = nil
     emurpm.formSource = "manual"
     emurpm.markManualTextDirty()
   end
@@ -1327,6 +1328,8 @@ function emurpm.handleManualSaveClick()
   emurpm.saveGlobalPrefs()
   local procKey = emurpm.getCurrentProcessKey()
   emurpm.currentProcKey = procKey
+  emurpm.refreshResolvedLabels()
+  emurpm.updateStatusUI()
 
   if emurpm.formUsesAdapterGlobals() then
     emurpm.showTempStatusFeedback(emurpm.T("status_save_dynamic_warn"), 0x0055CC)
@@ -1340,8 +1343,6 @@ function emurpm.handleManualSaveClick()
     end
   end
 
-  emurpm.refreshResolvedLabels()
-  emurpm.updateStatusUI()
   emurpm.log(emurpm.T("log_saved_settings"))
 end
 
@@ -1367,6 +1368,8 @@ function emurpm.startAdapter(adapter)
     emurpm.log(emurpm.T("log_adapter_error", adapter.name, tostring(err)))
     emurpm.activeAdapter = nil
     emurpm.runMode       = "idle"
+  elseif emurpm.runMode == "adapter_wait" and emurpm.isActive then
+    emurpm.onAdapterGameClosed(adapter)
   elseif (not emurpm.isActive) then
     emurpm.runMode = "adapter_wait"
   end
@@ -1378,14 +1381,31 @@ function emurpm.resumePreviewPausedAdapter()
   if emurpm.pausedForPreview and emurpm.activeAdapter
      and (emurpm.runMode == "adapter_active" or emurpm.runMode == "adapter_wait") then
     emurpm.pausedForPreview = false
+    if emurpm.previewBackup ~= nil then
+      local b = emurpm.previewBackup
+      emurpm.adapterEnableOverrides = b.overrides
+      emurpm.setPtrModeComboSelection(b.userPtr)
+    end
+    emurpm.previewBackup = nil
     emurpm.log(emurpm.TF("log_adapter_resumed", "[EmuRPM] Resumed background watcher: %s", emurpm.activeAdapter.name))
     emurpm.startAdapter(emurpm.activeAdapter)
   else
     emurpm.pausedForPreview = false
+    emurpm.previewBackup = nil
   end
 end
 
 function emurpm.runAutoAddressPreview()
+  if emurpm.activeAdapter ~= nil and emurpm.previewBackup == nil then
+    local ovCopy = {}
+    for k, v in pairs(emurpm.adapterEnableOverrides or {}) do
+      ovCopy[k] = v
+    end
+    emurpm.previewBackup = {
+      overrides = ovCopy,
+      userPtr   = emurpm.userPtrMode
+    }
+  end
   emurpm.adapterEnableOverrides = {}
   emurpm.adapterSlotKeys = {}
   if getOpenedProcessID() == 0 then
@@ -1424,6 +1444,7 @@ function emurpm.runAutoAddressPreview()
 end
 
 function emurpm.handleFormApplyClick(sender)
+  emurpm.previewBackup = nil
   local wasPausedForPreview = emurpm.pausedForPreview
   emurpm.pausedForPreview = false
   emurpm.saveGlobalPrefs()
@@ -1462,12 +1483,13 @@ function emurpm.handleFormApplyClick(sender)
   else
     emurpm.runMode = "manual_active"
     emurpm.forcedPtrMode = nil
-    if (not emurpm.matchedAdapter) and emurpm.currentProcKey ~= "" and emurpm.formHasAnyRow() then
-      emurpm.saveManualProfile(emurpm.currentProcKey)
-    end
   end
 
   emurpm.emuSetAddress(sender)
+  if emurpm.runMode == "manual_active" and (not emurpm.matchedAdapter)
+     and emurpm.isActive and emurpm.activeCount > 0 and emurpm.currentProcKey ~= "" then
+    emurpm.saveManualProfile(emurpm.currentProcKey)
+  end
 end
 
 function emurpm.handleApplyMenuClick()
@@ -1554,6 +1576,7 @@ end
 
 function emurpm.onProcessChanged()
   emurpm.pausedForPreview = false
+  emurpm.previewBackup = nil
   emurpm.adapterEnableOverrides = {}
   emurpm.adapterSlotKeys = {}
   emurpm.formTextDirty = false
@@ -1698,11 +1721,17 @@ function emurpm.refreshAboutForm()
   if emurpm.hasUpdateAvailable then
     frmEmuAbout.lblUpdateStatus.Caption = emurpm.T("about_update_available")
     frmEmuAbout.lblUpdateStatus.Font.Color = 0x0055CC
-  elseif emurpm.updater then
+  elseif not emurpm.updater then
+    frmEmuAbout.lblUpdateStatus.Caption = emurpm.T("about_update_not_ready")
+    frmEmuAbout.lblUpdateStatus.Font.Color = 0x666666
+  elseif emurpm.updateCheckState == "latest" then
     frmEmuAbout.lblUpdateStatus.Caption = emurpm.T("about_update_latest")
     frmEmuAbout.lblUpdateStatus.Font.Color = 0x1B7F2A
+  elseif emurpm.updateCheckState == "error" then
+    frmEmuAbout.lblUpdateStatus.Caption = emurpm.T("upd_net_error")
+    frmEmuAbout.lblUpdateStatus.Font.Color = 0x0000CC
   else
-    frmEmuAbout.lblUpdateStatus.Caption = emurpm.T("about_update_not_ready")
+    frmEmuAbout.lblUpdateStatus.Caption = emurpm.T("about_update_unchecked")
     frmEmuAbout.lblUpdateStatus.Font.Color = 0x666666
   end
 end
@@ -1833,7 +1862,13 @@ function emurpm.buildAboutForm()
   local btnReload = createButton(frmEmuAbout)
   btnReload.Left = btnClose.Left - gap - bwRel; btnReload.Top = btnTop; btnReload.Width = bwRel; btnReload.Height = btnH
   btnReload.OnClick = function()
-    emurpm.reloadPlugins()
+    if emurpm.updaterBusy then
+      frmEmuAbout.lblUpdateStatus.Caption = emurpm.T("upd_busy")
+      frmEmuAbout.lblUpdateStatus.Font.Color = 0x804000
+      return
+    end
+    local reloaded = emurpm.reloadPlugins()
+    if reloaded == false then return end
     emurpm.refreshAboutForm()
     frmEmuAbout.lblUpdateStatus.Caption = emurpm.T("about_reloaded", #emurpm.adapters, #emurpm.langOrder)
     frmEmuAbout.lblUpdateStatus.Font.Color = 0x1B7F2A
@@ -2037,9 +2072,9 @@ end
 
 -- 仅重载语言包、适配器与更新器，绝不在运行期重载 core/hooks.lua 防止钩子内存释放竞态
 function emurpm.reloadPlugins()
+  if emurpm.updaterBusy then return false end
   local prevRunMode        = emurpm.runMode
   local prevActiveId       = emurpm.activeAdapter and emurpm.activeAdapter.id or nil
-  local prevWasActive      = emurpm.isActive
   local preserveManualForm = (emurpm.formSource == "manual" and emurpm.formDirtyManual)
                           or (prevRunMode == "manual_active")
                           or (prevRunMode == "adapter_manual")
@@ -2052,13 +2087,7 @@ function emurpm.reloadPlugins()
     emurpm.currentProcKey = emurpm.getCurrentProcessKey()
     emurpm.matchedAdapter = emurpm.detectMatchedAdapter(emurpm.currentProcKey)
     if emurpm.refreshResolvedLabels then emurpm.refreshResolvedLabels() end
-    if prevWasActive and getOpenedProcessID() ~= 0 then
-      emurpm.runMode = (prevRunMode == "adapter_manual" and emurpm.matchedAdapter)
-                    and "adapter_manual" or "manual_active"
-      emurpm.emuSetAddress()
-    else
-      emurpm.updateStatusUI()
-    end
+    emurpm.updateStatusUI()
   else
     local savedOverrides = emurpm.adapterEnableOverrides
     local savedUserPtr = emurpm.userPtrMode
@@ -2084,6 +2113,7 @@ function emurpm.reloadPlugins()
       end
     end
   end
+  return true
 end
 
 return { VERSION = VERSION }

@@ -9,13 +9,23 @@
 if not emurpm then return nil end
 
 local updater = {
-  VERSION = "2.1.0",
+  VERSION = "2.2.0",
   BRANCH  = "main",
   isBusy  = false
 }
 
 local TF  = emurpm.TF
 local log = emurpm.log
+
+local function isUpdaterBusy()
+  return (emurpm.updaterBusy == true) or (updater.isBusy == true)
+end
+
+local function setUpdaterBusy(flag)
+  flag = (flag == true)
+  updater.isBusy = flag
+  emurpm.updaterBusy = flag
+end
 
 local function trim(s)
   return (tostring(s or ""):gsub("^%s+", ""):gsub("%s+$", ""))
@@ -358,7 +368,7 @@ end
 local function reportWorkerError(aboutForm, err)
   local errorText = tostring(err)
   local syncOk = pcall(synchronize, function()
-    updater.isBusy = false
+    setUpdaterBusy(false)
     log("[EmuRPM Updater] Worker error: " .. errorText)
     if aboutForm then
       setAboutStatus(aboutForm,
@@ -367,14 +377,14 @@ local function reportWorkerError(aboutForm, err)
     end
   end)
   if not syncOk then
-    updater.isBusy = false
+    setUpdaterBusy(false)
     log("[EmuRPM Updater] Worker error: " .. errorText .. " (main-thread synchronization failed)")
   end
 end
 
 local function reportThreadStartError(aboutForm, err)
   local errorText = tostring(err)
-  updater.isBusy = false
+  setUpdaterBusy(false)
   log("[EmuRPM Updater] Worker thread creation failed: " .. errorText)
   if aboutForm then
     setAboutStatus(aboutForm,
@@ -385,7 +395,7 @@ end
 
 -- 执行后台下载并三阶段事务原子替换（需用户确认后调用）
 local function downloadAndInstall(repo, pendingList, aboutForm)
-  updater.isBusy = true
+  setUpdaterBusy(true)
 
   local threadOk, threadErr = pcall(createThread, function()
     local ok, err = pcall(function()
@@ -638,9 +648,10 @@ local function downloadAndInstall(repo, pendingList, aboutForm)
       end
 
       synchronize(function()
-        updater.isBusy = false
+        setUpdaterBusy(false)
         if failCount == 0 and okCount > 0 then
           emurpm.hasUpdateAvailable = false
+          emurpm.updateCheckState = "latest"
           if coreUpdated then
             emurpm.updateStatusUI()
             if emurpm.refreshAboutForm then emurpm.refreshAboutForm() end
@@ -684,25 +695,27 @@ end
 
 -- 1. 启动时静默后台检查（仅亮起菜单“[新版本] / [New Version]”提示，绝不自动下载覆盖）
 function updater.checkStartup()
-  if updater.isBusy then return end
+  if isUpdaterBusy() then return end
   local repo = trim(emurpm.META and emurpm.META.repo or "")
   if repo == "" then return end
 
-  updater.isBusy = true
+  setUpdaterBusy(true)
   local threadOk, threadErr = pcall(createThread, function()
     local ok, err = pcall(function()
       local text = fetchRemoteText(repo, "manifest.txt", isValidManifestText)
-      local hasUp = false
-      if text then
-        local entries = parseManifest(text)
-        if entries then
-          local pending = computePendingUpdates(entries)
-          hasUp = (#pending > 0)
-        end
-      end
+      local entries = text and parseManifest(text) or nil
+      local pending = entries and computePendingUpdates(entries) or nil
+      local hasUp = pending and (#pending > 0) or false
 
       synchronize(function()
-        updater.isBusy = false
+        setUpdaterBusy(false)
+        if not entries then
+          emurpm.updateCheckState = "error"
+        elseif hasUp then
+          emurpm.updateCheckState = "available"
+        else
+          emurpm.updateCheckState = "latest"
+        end
         emurpm.hasUpdateAvailable = hasUp
         if emurpm.updateStatusUI then emurpm.updateStatusUI() end
         if frmEmuAbout and frmEmuAbout.Visible and emurpm.refreshAboutForm then
@@ -724,7 +737,7 @@ end
 
 -- 2. 用户在“关于与更新”弹窗主动点击“检查更新”
 function updater.checkManual(aboutForm)
-  if updater.isBusy then
+  if isUpdaterBusy() then
     setAboutStatus(aboutForm, TF("upd_busy", "An update check is already in progress..."), 0x804000)
     return
   end
@@ -735,7 +748,7 @@ function updater.checkManual(aboutForm)
     return
   end
 
-  updater.isBusy = true
+  setUpdaterBusy(true)
   setAboutStatus(aboutForm, TF("upd_checking", "Checking for updates..."), 0x804000)
 
   local threadOk, threadErr = pcall(createThread, function()
@@ -745,9 +758,10 @@ function updater.checkManual(aboutForm)
       local pending = entries and computePendingUpdates(entries) or nil
 
       synchronize(function()
-        updater.isBusy = false
+        setUpdaterBusy(false)
 
         if not pending then
+          emurpm.updateCheckState = "error"
           setAboutStatus(aboutForm,
             TF("upd_net_error", "Unable to connect to GitHub / CDN. Check your network and try again."),
             0x0000CC)
@@ -755,12 +769,14 @@ function updater.checkManual(aboutForm)
         end
 
         if #pending == 0 then
+          emurpm.updateCheckState = "latest"
           emurpm.hasUpdateAvailable = false
           emurpm.updateStatusUI()
           setAboutStatus(aboutForm, emurpm.T("about_update_latest"), 0x1B7F2A)
           return
         end
 
+        emurpm.updateCheckState = "available"
         emurpm.hasUpdateAvailable = true
         emurpm.updateStatusUI()
 

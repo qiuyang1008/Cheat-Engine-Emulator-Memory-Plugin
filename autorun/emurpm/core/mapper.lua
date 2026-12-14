@@ -5,7 +5,7 @@
 -- ============================================================================
 if not emurpm then return nil end
 
-local VERSION = "3.1.0"
+local VERSION = "3.2.0"
 
 -- ==================== 1. 全局变量清理与适配器注册中心 ====================
 function emurpm.clearEmuGlobals()
@@ -32,11 +32,8 @@ end
 local function makeRegionOverrideKey(adapter, r)
   local adId = (adapter and adapter.id) or "unknown"
   local nKey = (type(r.noteKey) == "string" and r.noteKey ~= "") and r.noteKey or tostring(r.note or "")
-  local argTag = ""
-  if type(r.noteArgs) == "table" and #r.noteArgs > 0 then
-    argTag = tostring(r.noteArgs[1])
-  end
-  return string.format("%s|%s|%s|%X", adId, nKey, argTag, tonumber(r.addr) or 0)
+  local baseKey = nKey:gsub("_n$", "")
+  return string.format("%s|%s|%X", adId, baseKey, tonumber(r.addr) or 0)
 end
 
 function emurpm.registerAdapter(def)
@@ -98,6 +95,10 @@ end
 -- ==================== 2. 表达式安全解析与表单检查辅助 ====================
 function emurpm.isTextEmpty(str)
   return (not str) or (str:match("^%s*(.-)%s*$") == "")
+end
+
+local function isEmuGlobalVarName(str)
+  return type(str) == "string" and str:match("^%s*[Ee]mu[A-Za-z]+%d*%s*$") ~= nil
 end
 
 function emurpm.isGroupAllEmpty(grp)
@@ -320,7 +321,7 @@ function emurpm.syncAdapterRegions(adapter, regionList, scanOpts, previewOnly)
   local noteSpecs = {}
   local slotKeys = {}
   local preserveUserPtrMode = nil
-  if (not previewOnly) and emurpm.isActive and emurpm.activeAdapter == adapter
+  if (not previewOnly) and emurpm.activeAdapter == adapter
      and emurpm.userPtrMode and emurpm.userPtrMode ~= "auto" then
     preserveUserPtrMode = emurpm.userPtrMode
   end
@@ -462,6 +463,8 @@ function emurpm.refreshResolvedLabels()
       local memSize  = emurpm.parseEmuValue(grp.edtMemsize.Text)
       local noteText = emurpm.parseEmuNote(grp.edtNote.Text)
 
+      local virtEmpty = emurpm.isTextEmpty(grp.edtVirtual0.Text)
+      local sizeEmpty = emurpm.isTextEmpty(grp.edtMemsize.Text)
       local hasBase = (hostBase ~= nil and hostBase > 0)
       local hasVirt = (virtBase ~= nil and virtBase >= 0)
       local hasSize = (memSize ~= nil and memSize > 0)
@@ -474,6 +477,8 @@ function emurpm.refreshResolvedLabels()
         hasVirt     = hasVirt,
         hasSize     = hasSize,
         hasNote     = hasNote,
+        invalidVirt = (not virtEmpty) and (not isEmuGlobalVarName(grp.edtVirtual0.Text)) and (virtBase == nil),
+        invalidSize = (not sizeEmpty) and (not isEmuGlobalVarName(grp.edtMemsize.Text)) and (memSize == nil),
         isUnlimited = (hasBase and (not hasSize)),
         hostBase    = hostBase,
         virtBase    = virtBase,
@@ -491,17 +496,25 @@ function emurpm.refreshResolvedLabels()
   for i = 1, emurpm.MAX_REGIONS do
     local item = rawList[i]
     if item.enabled and item.hasBase then
-      item.effVirt = item.hasVirt and item.virtBase or 0
-      if not item.hasVirt then
-        if defaultOriginOwner == nil then
-          defaultOriginOwner = item.index
-          table.insert(candidateRegions, item)
-        else
-          item.accepted = false
-          item.skipReason = emurpm.T("skip_origin_conflict", defaultOriginOwner)
-        end
+      if item.invalidVirt then
+        item.accepted = false
+        item.skipReason = emurpm.T("skip_invalid_virt")
+      elseif item.invalidSize then
+        item.accepted = false
+        item.skipReason = emurpm.T("skip_invalid_size")
       else
-        table.insert(candidateRegions, item)
+        item.effVirt = item.hasVirt and item.virtBase or 0
+        if not item.hasVirt then
+          if defaultOriginOwner == nil then
+            defaultOriginOwner = item.index
+            table.insert(candidateRegions, item)
+          else
+            item.accepted = false
+            item.skipReason = emurpm.T("skip_origin_conflict", defaultOriginOwner)
+          end
+        else
+          table.insert(candidateRegions, item)
+        end
       end
     end
   end
@@ -598,14 +611,20 @@ function emurpm.refreshResolvedLabels()
       grp.lblBaseVal.Caption = ""
     end
 
-    if item.hasVirt then
+    if item.invalidVirt then
+      grp.lblVirtVal.Caption = emurpm.T("skip_invalid_virt")
+      grp.lblVirtVal.Font.Color = colorSkipped
+    elseif item.hasVirt then
       grp.lblVirtVal.Caption = emurpm.T("val_prefix", item.virtBase)
       grp.lblVirtVal.Font.Color = rowColor
     else
       grp.lblVirtVal.Caption = ""
     end
 
-    if item.hasSize then
+    if item.invalidSize then
+      grp.lblSizeVal.Caption = emurpm.T("skip_invalid_size")
+      grp.lblSizeVal.Font.Color = colorSkipped
+    elseif item.hasSize then
       grp.lblSizeVal.Caption = emurpm.T("val_prefix", item.memSize)
       grp.lblSizeVal.Font.Color = rowColor
     else
@@ -668,17 +687,20 @@ function emurpm.restoreNativeMode(keepAdapter)
     emurpm.runMode = "idle"
     emurpm.forcedPtrMode = nil
     emurpm.adapterEnableOverrides = {}
-    emurpm.adapterSlotKeys = {}
+    emurpm.previewBackup = nil
   end
 
-  if onAPIPointerChange then
-    onAPIPointerChange(nil)
-  end
+  if emurpm.hasHookedAPI or emurpm.isActive then
+    if onAPIPointerChange then
+      onAPIPointerChange(nil)
+    end
 
-  if windows_ReadProcessMemory then
-    setAPIPointer(1, windows_ReadProcessMemory)
-    setAPIPointer(2, windows_WriteProcessMemory)
-    setAPIPointer(3, windows_VirtualQueryEx)
+    if windows_ReadProcessMemory then
+      setAPIPointer(1, windows_ReadProcessMemory)
+      setAPIPointer(2, windows_WriteProcessMemory)
+      setAPIPointer(3, windows_VirtualQueryEx)
+    end
+    emurpm.hasHookedAPI = false
   end
 
   local countAddr = getAddressSafe("EmuRegionCount", true)
@@ -718,14 +740,17 @@ function emurpm.restoreNativeMode(keepAdapter)
 end
 
 function emurpm.emuSetAddress(sender, opts)
-  if onAPIPointerChange then
-    onAPIPointerChange(nil)
-  end
+  if emurpm.hasHookedAPI or emurpm.isActive then
+    if onAPIPointerChange then
+      onAPIPointerChange(nil)
+    end
 
-  if windows_ReadProcessMemory then
-    setAPIPointer(1, windows_ReadProcessMemory)
-    setAPIPointer(2, windows_WriteProcessMemory)
-    setAPIPointer(3, windows_VirtualQueryEx)
+    if windows_ReadProcessMemory then
+      setAPIPointer(1, windows_ReadProcessMemory)
+      setAPIPointer(2, windows_WriteProcessMemory)
+      setAPIPointer(3, windows_VirtualQueryEx)
+    end
+    emurpm.hasHookedAPI = false
   end
 
   local highestGlobal = emurpm.detectHighestGlobalSlot()
