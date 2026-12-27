@@ -5,7 +5,7 @@
 -- ============================================================================
 if not emurpm then return nil end
 
-local VERSION = "3.2.0"
+local VERSION = "3.3.0"
 
 -- ==================== 1. 公共底层工具库与线程旁路 ====================
 function emurpm.isValidPtr(addr, is64)
@@ -135,6 +135,7 @@ local aaOk, aaErr = autoAssemble([[
   label(rpm_hit)
   label(rpm_done)
   label(rpm_chk_tail_ptr32)
+  label(rpm_chk_partial)
   label(rpm_oob)
   label(rpm_oob_ret)
   label(rpm_ptr32_process)
@@ -258,10 +259,10 @@ local aaOk, aaErr = autoAssemble([[
   rpm_native:
   jmp kernel32.ReadProcessMemory
 
-  // 区域尾 4 字节 32 位指针特例（例如 GBA IWRAM 末尾 0x03007FFC 的 IRQ 向量指针）：
-  // 仅当 r9==8 且 EmuPtr32Mode!=0 且剩余 >=4 字节时，改读 4 字节验证是否为合法指针（非指针仍严格拒绝）
+  // 区域尾 4 字节 32 位指针特例，以及 >8 字节大块读取 (Memory Viewer / HexView) 安全截断部分读取：
   rpm_chk_tail_ptr32:
   cmp r9,8
+  ja rpm_chk_partial
   jne rpm_oob
   cmp dword ptr [EmuPtr32Mode],0
   je rpm_oob
@@ -283,6 +284,13 @@ local aaOk, aaErr = autoAssemble([[
   jz rpm_ptr32_exit
   mov r10d,1
   jmp rpm_ptr32_process
+
+  rpm_chk_partial:
+  mov r9,[rsi+18]
+  sub r9,rdx
+  sub rdx,[rsi+00]
+  add rdx,[rsi+08]
+  jmp rpm_done
 
   rpm_oob:
   mov rax,[rsp+38]
@@ -434,9 +442,9 @@ local aaOk, aaErr = autoAssemble([[
 
   mov eax,edx
   add eax,[esp+1C]
-  jc rpm_oob
+  jc rpm_chk_partial
   cmp eax,[esi+18]
-  ja rpm_oob
+  ja rpm_chk_partial
 
   sub edx,[esi+00]
   add edx,[esi+08]
@@ -454,6 +462,17 @@ local aaOk, aaErr = autoAssemble([[
   pop esi
   rpm_native:
   jmp kernel32.ReadProcessMemory
+
+  rpm_chk_partial:
+  cmp dword ptr [esp+1C],8
+  jbe rpm_oob
+  mov eax,[esi+18]
+  sub eax,edx
+  mov [esp+1C],eax
+  sub edx,[esi+00]
+  add edx,[esi+08]
+  mov [esp+14],edx
+  jmp rpm_done
 
   rpm_oob:
   mov eax,[esp+20]

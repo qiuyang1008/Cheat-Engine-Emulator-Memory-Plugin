@@ -4,7 +4,7 @@
 return {
   code        = "zh_cn",
   name        = "简体中文",
-  version     = "2.2.0",
+  version     = "2.3.0",
   winLangIds  = { 0x04 }, -- LANG_CHINESE
   ceFolderPat = { "zh", "cn", "chinese" },
   strings     = {
@@ -30,9 +30,9 @@ return {
     form_title_n              = "模拟器内存映射配置器 (Emulator Memory Mapper - %d Regions [滚轮/拖动右侧滑块浏览])",
     status_native             = "○ 当前状态：CE 原生内存模式 [未映射]",
     status_adapter_wait       = "◐ 当前状态：%s 监听中 [等待游戏启动...]",
-    status_adapter_active     = "● 当前状态：%s 自动映射生效 [区域: %d%s%s | 点击下方数值可复制]",
-    status_adapter_manual     = "● 当前状态：%s 手动微调生效 [区域: %d%s%s | 后台自动刷新已暂停]",
-    status_manual_active      = "● 当前状态：手动映射生效中 [区域: %d%s%s | 点击下方数值可复制]",
+    status_adapter_active     = "● 当前状态：%s 自动映射生效 [区域: %d%s%s]",
+    status_adapter_manual     = "● 当前状态：%s 手动微调生效 [区域: %d%s%s | 自动刷新已暂停]",
+    status_manual_active      = "● 当前状态：手动映射生效中 [区域: %d%s%s]",
     status_cap_tip            = " / 共 %d 槽位",
     status_nofast_tip         = " | 已关闭快速扫描",
     status_copied             = "✔ 已复制到剪贴板：%s",

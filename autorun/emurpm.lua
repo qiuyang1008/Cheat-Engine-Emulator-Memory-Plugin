@@ -15,7 +15,7 @@ local prevActiveAdapter = emurpm.activeAdapter
 if prevActiveAdapter and prevActiveAdapter.stop then
   pcall(prevActiveAdapter.stop)
 end
-emurpm.VERSION = "3.2.0"
+emurpm.VERSION = "3.3.0"
 emurpm.META = {
   author = "Riki",
   github = "https://github.com/qiuyang1008/Cheat-Engine-Emulator-Memory-Plugin",
@@ -36,6 +36,8 @@ emurpm.currentVisibleRows  = emurpm.VISIBLE_ROWS
 emurpm.isDraggingScroll    = false
 emurpm.dragStartMouseY     = 0
 emurpm.dragStartThumbTop   = 0
+emurpm.maxThumbTravel      = 0
+emurpm.adapterStatusTip    = ""
 emurpm.lastWrittenSlots    = 12
 emurpm.isActive            = false
 emurpm.activeCount         = 0

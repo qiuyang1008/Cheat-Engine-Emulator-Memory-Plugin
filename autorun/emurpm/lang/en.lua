@@ -4,7 +4,7 @@
 return {
   code        = "en",
   name        = "English",
-  version     = "2.2.0",
+  version     = "2.3.0",
   winLangIds  = { 0x09 }, -- LANG_ENGLISH
   ceFolderPat = { "en_", "en-", "english" },
   strings     = {
@@ -30,9 +30,9 @@ return {
     form_title_n              = "Emulator Memory Mapper (%d Regions - Scroll/Drag to Browse)",
     status_native             = "○ Status: Native CE Memory Mode [Inactive]",
     status_adapter_wait       = "◐ Status: %s Listening [Waiting for Game...]",
-    status_adapter_active     = "● Status: %s Auto-Mapped [%d Regions%s%s | Click values to copy]",
+    status_adapter_active     = "● Status: %s Auto-Mapped [%d Regions%s%s]",
     status_adapter_manual     = "● Status: %s Manual Override [%d Regions%s%s | Auto-sync paused]",
-    status_manual_active      = "● Status: Manual Mapping Active [%d Regions%s%s | Click values to copy]",
+    status_manual_active      = "● Status: Manual Mapping Active [%d Regions%s%s]",
     status_cap_tip            = " / %d slots",
     status_nofast_tip         = " | FastScan OFF",
     status_copied             = "✔ Copied to clipboard: %s",

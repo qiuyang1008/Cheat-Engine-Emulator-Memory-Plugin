@@ -5,7 +5,7 @@
 -- ============================================================================
 if not emurpm then return nil end
 
-local VERSION = "3.2.0"
+local VERSION = "3.3.0"
 
 local ctx = emurpm._ctx or {}
 local CA_HIDE = ctx.CA_HIDE or caHide or 1
@@ -325,6 +325,7 @@ end
 -- 清空全部表单输入与预览（不改动插件全局偏好 cbAutoActivate / cbExtAllScan）
 function emurpm.clearAll()
   emurpm.adapterNoteSpecs = {}
+  emurpm.adapterStatusTip = ""
   emurpm.forcedPtrMode    = nil
   emurpm.userPtrMode      = "auto"
   emurpm.effectivePtrMode = 0
@@ -520,9 +521,11 @@ function emurpm.buildEmuForm()
     local visRows = emurpm.currentVisibleRows or emurpm.VISIBLE_ROWS
     if emurpm.MAX_REGIONS <= visRows then return end
     local clickY = tonumber(y) or 0
-    if clickY < pnlScrollThumb.Top then
+    local thumbTop = tonumber(pnlScrollThumb.Top) or 0
+    local thumbH = tonumber(pnlScrollThumb.Height) or 0
+    if clickY < thumbTop then
       emurpm.setScrollOffset(emurpm.scrollOffset - 4)
-    elseif clickY > (pnlScrollThumb.Top + pnlScrollThumb.Height) then
+    elseif clickY > (thumbTop + thumbH) then
       emurpm.setScrollOffset(emurpm.scrollOffset + 4)
     end
   end
@@ -531,8 +534,8 @@ function emurpm.buildEmuForm()
     local visRows = emurpm.currentVisibleRows or emurpm.VISIBLE_ROWS
     if emurpm.MAX_REGIONS <= visRows then return end
     local _, my = getMousePos()
-    emurpm.dragStartMouseY   = my or 0
-    emurpm.dragStartThumbTop = pnlScrollThumb.Top or 0
+    emurpm.dragStartMouseY   = tonumber(my) or 0
+    emurpm.dragStartThumbTop = tonumber(pnlScrollThumb.Top) or 0
     emurpm.isDraggingScroll  = true
     if emurpm.scrollDragTimer then
       emurpm.scrollDragTimer.Enabled = true
@@ -710,6 +713,7 @@ function emurpm.buildEmuForm()
     emurpm.clearAll()
     emurpm.adapterEnableOverrides = {}
     emurpm.adapterSlotKeys = {}
+    emurpm.adapterStatusTip = ""
     emurpm.previewBackup = nil
     emurpm.formSource = "manual"
     emurpm.markManualTextDirty()
@@ -1038,12 +1042,12 @@ function emurpm.buildEmuForm()
       pnlScrollThumb.Height  = thumbH
       pnlScrollThumb.Visible = true
 
-      frmEmuMemory.maxThumbTravel = maxThumbTravel
+      emurpm.maxThumbTravel = maxThumbTravel
     else
       btnScrollUp.Visible    = false
       btnScrollDown.Visible  = false
       pnlScrollTrack.Visible = false
-      frmEmuMemory.maxThumbTravel = 0
+      emurpm.maxThumbTravel = 0
     end
 
     isRelayouting = false
@@ -1078,14 +1082,15 @@ emurpm.scrollDragTimer.OnTimer = function(timer)
     timer.Enabled = false
     return
   end
-  local visRows = emurpm.currentVisibleRows or emurpm.VISIBLE_ROWS
-  local maxOffset = math.max(0, emurpm.MAX_REGIONS - visRows)
-  local maxTravel = frmEmuMemory.maxThumbTravel or 0
+  local visRows   = tonumber(emurpm.currentVisibleRows) or emurpm.VISIBLE_ROWS
+  local maxOffset = math.max(0, (tonumber(emurpm.MAX_REGIONS) or 12) - visRows)
+  local maxTravel = tonumber(emurpm.maxThumbTravel) or 0
   if maxOffset <= 0 or maxTravel <= 0 then return end
 
   local _, curY = getMousePos()
+  curY = tonumber(curY)
   if not curY then return end
-  local newThumbTop = emurpm.dragStartThumbTop + (curY - emurpm.dragStartMouseY)
+  local newThumbTop = (tonumber(emurpm.dragStartThumbTop) or 0) + (curY - (tonumber(emurpm.dragStartMouseY) or 0))
   local ratio = math.max(0, math.min(1, newThumbTop / maxTravel))
   local targetOffset = math.floor(ratio * maxOffset + 0.5)
   emurpm.setScrollOffset(targetOffset)
@@ -1129,16 +1134,18 @@ function emurpm.updateStatusUI()
       frmEmuMemory.btnAutoAddr.Enabled = (pid ~= 0 and emurpm.matchedAdapter ~= nil)
     end
     if frmEmuMemory.lblStatus then
-      local fsTip  = (frmEmuMemory.cbNoFastScan and frmEmuMemory.cbNoFastScan.Checked) and emurpm.T("status_nofast_tip") or ""
+      local fsTip   = (frmEmuMemory.cbNoFastScan and frmEmuMemory.cbNoFastScan.Checked) and emurpm.T("status_nofast_tip") or ""
       local visRows = emurpm.currentVisibleRows or emurpm.VISIBLE_ROWS
-      local capTip = (emurpm.MAX_REGIONS > visRows) and emurpm.T("status_cap_tip", emurpm.MAX_REGIONS) or ""
+      local capTip  = (emurpm.MAX_REGIONS > visRows) and emurpm.T("status_cap_tip", emurpm.MAX_REGIONS) or ""
+      local adTip   = (type(emurpm.adapterStatusTip) == "string") and emurpm.adapterStatusTip or ""
+      local tailTip = fsTip .. adTip
 
       if emurpm.isActive and count > 0 then
         if emurpm.runMode == "adapter_active" and emurpm.activeAdapter then
-          frmEmuMemory.lblStatus.Caption = emurpm.T("status_adapter_active", emurpm.activeAdapter.name, count, capTip, fsTip)
+          frmEmuMemory.lblStatus.Caption = emurpm.T("status_adapter_active", emurpm.activeAdapter.name, count, capTip, tailTip)
           frmEmuMemory.lblStatus.Font.Color = 0x1B7F2A
         elseif emurpm.runMode == "adapter_manual" and emurpm.matchedAdapter then
-          frmEmuMemory.lblStatus.Caption = emurpm.T("status_adapter_manual", emurpm.matchedAdapter.name, count, capTip, fsTip)
+          frmEmuMemory.lblStatus.Caption = emurpm.T("status_adapter_manual", emurpm.matchedAdapter.name, count, capTip, tailTip)
           frmEmuMemory.lblStatus.Font.Color = 0x0066AA
         else
           frmEmuMemory.lblStatus.Caption = emurpm.T("status_manual_active", count, capTip, fsTip)
@@ -1579,6 +1586,7 @@ function emurpm.onProcessChanged()
   emurpm.previewBackup = nil
   emurpm.adapterEnableOverrides = {}
   emurpm.adapterSlotKeys = {}
+  emurpm.adapterStatusTip = ""
   emurpm.formTextDirty = false
   local needCleanup = emurpm.isActive or emurpm.pendingNativeCleanup
                    or (emurpm.savedFastScanState ~= nil)

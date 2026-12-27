@@ -2,17 +2,17 @@
 if not emurpm then return nil end
 
 -- ============================================================================
--- [用户自定义配置] 主堆 (NsHeap) 内部空隙合并阈值
--- 1. 留空 "" (默认)：按自动识别的游戏引擎匹配 (Unity=64MB, UE虚幻=64MB, 其他游戏=32MB)
+-- [用户自定义配置] 主堆 / 扩展堆 (NsHeap / NsAlias) 内部空隙合并阈值
+-- 1. 留空 "" (默认)：启用 1MB 起步的精确最小间隙自适应合并（自动将每簇收敛至 <= 6 块，并在配置窗状态栏显示实际 Gap）
 -- 2. 自定义填写：无空格非负数，可选单位 K/KB/M/MB (不区分大小写)；省略单位默认按 MB 处理
---    示例："64MB"、"512KB"、"32" (即32MB)、"0" 或 "0MB" (显式关闭跨空隙合并)
+--    示例："16MB"、"512KB"、"32" (即32MB)、"0" 或 "0MB" (显式关闭跨空隙合并)；手动值同时作用于 Heap 与 Alias，不自动放宽
 -- ============================================================================
 local CUSTOM_HEAP_MERGE_GAP = ""
 
 local adapter = {
   id       = "eden",
   name     = "Eden",
-  version  = "2.1.0",
+  version  = "2.2.0",
   priority = 50
 }
 
@@ -43,6 +43,15 @@ local BASE_SYMS = {
   "GameROM", "GameRAM", "GameSRAM"
 }
 
+local CLUSTER_SPLIT_GAP  = 0x80000000 -- 2GB：区分 Horizon OS 独立大区 (Heap vs Alias)
+local BASE_AUTO_GAP      = 0x00100000 -- 1MB：自动模式精细起步值
+local MAX_CLUSTER_BLOCKS = 6          -- 单簇自动收敛目标上限
+local AUTO_GAP_TIERS = {
+  0x00100000, 0x00200000, 0x00400000, 0x00800000,
+  0x01000000, 0x02000000, 0x04000000, 0x08000000,
+  0x10000000, 0x20000000, 0x40000000, 0x80000000
+}
+
 local state = {
   timer             = nil,
   isScanning        = false,
@@ -53,8 +62,8 @@ local state = {
   lastCoreSig       = nil,
   lockedOriginBlock = nil,
   lockedIntervals   = {},
-  cachedEngineHost  = 0,
-  cachedEngineName  = "Other",
+  autoHeapGap       = BASE_AUTO_GAP,
+  autoAliasGap      = BASE_AUTO_GAP,
   customGapBytes    = nil,
   customGapDesc     = nil,
   tickCounter       = 0,
@@ -119,8 +128,8 @@ local function resetCache()
   state.lastCoreSig       = nil
   state.lockedOriginBlock = nil
   state.lockedIntervals   = {}
-  state.cachedEngineHost  = 0
-  state.cachedEngineName  = "Other"
+  state.autoHeapGap       = BASE_AUTO_GAP
+  state.autoAliasGap      = BASE_AUTO_GAP
   state.tickCounter       = 0
 end
 
@@ -133,7 +142,7 @@ local function handleGameClosed()
   end
 end
 
--- ==================== 1. 自定义合并阈值校验与游戏引擎自动识别 ====================
+-- ==================== 1. 自定义合并阈值校验与自适应最小间隙合并 ====================
 local function initCustomHeapMergeGap()
   state.customGapBytes = nil
   state.customGapDesc  = nil
@@ -185,129 +194,92 @@ local function initCustomHeapMergeGap()
   end
 end
 
-local function resolveHeapMergeGap(engineName)
-  if state.customGapBytes ~= nil then
-    return state.customGapBytes, state.customGapDesc
+local function formatGapLabel(bytes)
+  if (not bytes) or bytes <= 0 then return "0MB" end
+  if bytes >= 0x40000000 and (bytes % 0x40000000) == 0 then
+    return string.format("%dGB", bytes // 0x40000000)
   end
-  local defaultMb   = (engineName == "Unity" or engineName == "UE") and 64 or 32
-  local displayEng  = (engineName == "Other") and TF("ns_engine_other", "Other") or engineName
-  return defaultMb * 0x100000, TF("ns_gap_auto", "%dMB (Auto: %s)", defaultMb, displayEng)
+  if bytes >= 0x100000 then
+    if (bytes % 0x100000) == 0 then
+      return string.format("%dMB", bytes // 0x100000)
+    end
+    return string.format("%.1fMB", bytes / 0x100000)
+  end
+  return string.format("%dKB", math.max(1, bytes // 0x400))
 end
 
-local function bytesToAsciiLower(bList)
-  if not bList or #bList == 0 then return "" end
-  local chars = {}
-  for i = 1, #bList do
-    local b = bList[i]
-    if b >= 0x41 and b <= 0x5A then
-      chars[i] = string.char(b + 32)
-    elseif (b >= 0x61 and b <= 0x7A) or (b >= 0x30 and b <= 0x39)
-           or b == 0x2B or b == 0x2D or b == 0x5F or b == 0x2E or b == 0x5C or b == 0x2F then
-      chars[i] = string.char(b)
+local function roundUpGapTier(needGap)
+  if (not needGap) or needGap <= BASE_AUTO_GAP then
+    return BASE_AUTO_GAP
+  end
+  for _, tier in ipairs(AUTO_GAP_TIERS) do
+    if tier >= needGap then return tier end
+  end
+  return AUTO_GAP_TIERS[#AUTO_GAP_TIERS]
+end
+
+local function mergeBlocksWithGap(blocks, gapBytes)
+  if (not blocks) or #blocks == 0 then return {} end
+  local sorted = {}
+  for i = 1, #blocks do
+    local b = blocks[i]
+    sorted[i] = { hostBase = b.hostBase, guestAddr = b.guestAddr, size = b.size }
+  end
+  table.sort(sorted, function(a, b)
+    if a.guestAddr ~= b.guestAddr then return a.guestAddr < b.guestAddr end
+    return a.size > b.size
+  end)
+
+  local merged = { sorted[1] }
+  for i = 2, #sorted do
+    local prev = merged[#merged]
+    local curr = sorted[i]
+    if (curr.guestAddr - (prev.guestAddr + prev.size)) <= gapBytes then
+      local newEnd = math.max(prev.guestAddr + prev.size, curr.guestAddr + curr.size)
+      prev.size = newEnd - prev.guestAddr
     else
-      chars[i] = " "
+      merged[#merged + 1] = curr
     end
   end
-  return table.concat(chars)
+  return merged
 end
 
-local function matchEngineFromText(txt)
-  if not txt or txt == "" then return nil end
-  if txt:find("unitytechnologies", 1, true)
-     or txt:find("gameassembly", 1, true)
-     or txt:find("il2cpp_", 1, true)
-     or txt:find("switchplayer", 1, true)
-     or txt:find("unityengine", 1, true) then
-    return "Unity"
+local function coalesceCluster(blocks, floorGap, isCustom)
+  if (not blocks) or #blocks == 0 then
+    return {}, (isCustom and (floorGap or 0) or math.max(BASE_AUTO_GAP, floorGap or BASE_AUTO_GAP))
   end
-  if txt:find("unrealengine", 1, true)
-     or txt:find("epicgames", 1, true)
-     or txt:find("-switch-shipping", 1, true)
-     or txt:find("fmallocbinned", 1, true)
-     or txt:find("ue4-", 1, true)
-     or txt:find("ue5-", 1, true) then
-    return "UE"
+  if isCustom then
+    local g = floorGap or 0
+    return mergeBlocksWithGap(blocks, g), g
   end
-  return nil
+
+  local startGap = math.max(BASE_AUTO_GAP, floorGap or BASE_AUTO_GAP)
+  local merged = mergeBlocksWithGap(blocks, startGap)
+  if #merged <= MAX_CLUSTER_BLOCKS then
+    return merged, startGap
+  end
+
+  local gaps = {}
+  for i = 2, #merged do
+    local prev = merged[i - 1]
+    local curr = merged[i]
+    gaps[#gaps + 1] = math.max(0, curr.guestAddr - (prev.guestAddr + prev.size))
+  end
+  table.sort(gaps)
+  local needIdx = #merged - MAX_CLUSTER_BLOCKS
+  local exactNeedGap = gaps[needIdx] or gaps[#gaps] or startGap
+  local chosenGap = math.max(startGap, roundUpGapTier(exactNeedGap))
+  local finalMerged = mergeBlocksWithGap(merged, chosenGap)
+  return finalMerged, chosenGap
 end
 
-local function detectSwitchGameEngine(mainNso, candidateRegions, mainDataHost)
-  if state.cachedEngineHost == mainNso.hostBase and state.cachedEngineName then
-    return state.cachedEngineName
+local function makeScanProfileWithTip(baseProfile, statusTip)
+  local p = {}
+  for k, v in pairs(baseProfile) do
+    p[k] = v
   end
-
-  local hostBase  = mainNso.hostBase
-  local totalSize = mainNso.totalSize
-  local detected  = nil
-
-  local dynRel      = mainNso.mod0Off + (mainNso.dynOff or 0)
-  local minElfRoOff = nil
-  if dynRel > 0 and (dynRel + 0x100) <= totalSize then
-    local dynAddr   = hostBase + dynRel
-    local strtabOff = nil
-    local strtabSz  = 0
-    for i = 0, 48 do
-      local dTag = readQword(dynAddr + i * 16)
-      local dVal = readQword(dynAddr + i * 16 + 8)
-      if not dTag or dTag == 0 then break end
-      if dTag == 5 then strtabOff = dVal end
-      if dTag == 10 then strtabSz = dVal end
-      if (dTag == 4 or dTag == 5 or dTag == 6 or dTag == 7) and dVal and dVal > 0 and dVal < totalSize then
-        if (not minElfRoOff) or (dVal < minElfRoOff) then minElfRoOff = dVal end
-      end
-    end
-    if strtabOff and strtabOff > 0 and strtabOff < totalSize then
-      local readLen = math.min(strtabSz > 0 and strtabSz or 0x10000, 0x10000, totalSize - strtabOff)
-      if readLen > 64 then
-        detected = matchEngineFromText(bytesToAsciiLower(readBytes(hostBase + strtabOff, readLen, true)))
-      end
-    end
-  end
-
-  local firstRoAddr = nil
-  if not detected then
-    local roCandidates = {}
-    if minElfRoOff then
-      local alignedRo = minElfRoOff & ~0xFFF
-      for back = 0, 0x4000, 0x1000 do
-        if alignedRo >= back and (alignedRo - back) > 0 then
-          roCandidates[#roCandidates + 1] = hostBase + alignedRo - back
-        end
-      end
-    end
-    for _, r in ipairs(candidateRegions or {}) do
-      if r.BaseAddress > hostBase and r.BaseAddress < (hostBase + totalSize) and r.Protect == 0x02 then
-        roCandidates[#roCandidates + 1] = r.BaseAddress
-      end
-    end
-    for _, roAddr in ipairs(roCandidates) do
-      if not firstRoAddr then firstRoAddr = roAddr end
-      local z    = readInteger(roAddr)
-      local pLen = readInteger(roAddr + 4)
-      if z == 0 and pLen and pLen >= 4 and pLen <= 512 then
-        firstRoAddr = roAddr
-        detected = matchEngineFromText(bytesToAsciiLower(readBytes(roAddr + 8, math.min(pLen, 256), true)))
-        if detected then break end
-      end
-    end
-  end
-
-  if not detected and firstRoAddr and firstRoAddr > hostBase and firstRoAddr < (hostBase + totalSize) then
-    local frontLen = math.min(0x40000, (hostBase + totalSize) - firstRoAddr)
-    if frontLen > 0x1000 then
-      detected = matchEngineFromText(bytesToAsciiLower(readBytes(firstRoAddr, frontLen, true)))
-    end
-  end
-  if not detected and mainDataHost and mainDataHost > hostBase then
-    local scanSize = math.min(0x80000, mainDataHost - hostBase)
-    if scanSize > 0x1000 then
-      detected = matchEngineFromText(bytesToAsciiLower(readBytes(mainDataHost - scanSize, scanSize, true)))
-    end
-  end
-
-  state.cachedEngineHost = mainNso.hostBase
-  state.cachedEngineName = detected or "Other"
-  return state.cachedEngineName
+  p.statusTip = statusTip or ""
+  return p
 end
 
 -- ==================== 2. 解析 NSO 的 MOD0 头与真实 Guest 虚拟基址 ====================
@@ -578,7 +550,8 @@ local function scanEdenMemory(forceResync)
   if mainNso.hostBase ~= state.lastMainHost or mainNso.totalSize ~= state.lastMainSize then
     state.lockedOriginBlock = nil
     state.lockedIntervals   = {}
-    state.cachedEngineHost  = 0
+    state.autoHeapGap       = BASE_AUTO_GAP
+    state.autoAliasGap      = BASE_AUTO_GAP
   end
 
   local subSdkList = {}
@@ -588,20 +561,21 @@ local function scanEdenMemory(forceResync)
   end
 
   local mainDataVirt   = mainNso.guestBase + mainNso.bssStartRel
-  local mainDataHost   = mainNso.hostBase + mainNso.bssStartRel
   local lastCodeNso    = bestCluster[#bestCluster]
   local codeClusterEnd = lastCodeNso.hostBase + lastCodeNso.totalSize
 
   for _, r in ipairs(candidateRegions) do
     if r.Protect == 0x04 and r.BaseAddress > mainNso.hostBase and r.BaseAddress < (mainNso.hostBase + mainNso.totalSize) then
-      mainDataHost = r.BaseAddress
       mainDataVirt = mainNso.guestBase + (r.BaseAddress - mainNso.hostBase)
       break
     end
   end
 
-  local engineName = detectSwitchGameEngine(mainNso, candidateRegions, mainDataHost)
-  local heapMergeGapBytes, mergeGapDesc = resolveHeapMergeGap(engineName)
+  local isCustomGap   = (state.customGapBytes ~= nil)
+  local heapFloorGap  = isCustomGap and state.customGapBytes or state.autoHeapGap
+  local aliasFloorGap = isCustomGap and state.customGapBytes or state.autoAliasGap
+  local effHeapGap    = heapFloorGap
+  local effAliasGap   = aliasFloorGap
 
   local minDynHost      = math.max(codeClusterEnd, bestArenaBase + 0x100000000)
   local arenaLimit      = bestArenaBase + 0x8000000000
@@ -640,7 +614,7 @@ local function scanEdenMemory(forceResync)
   local rwClusters = {}
   for _, b in ipairs(dataBlocks) do
     local lastC = rwClusters[#rwClusters]
-    if (not lastC) or (b.guestAddr - (lastC[#lastC].guestAddr + lastC[#lastC].size) >= 0x20000000) then
+    if (not lastC) or (b.guestAddr - (lastC[#lastC].guestAddr + lastC[#lastC].size) >= CLUSTER_SPLIT_GAP) then
       rwClusters[#rwClusters + 1] = { b }
     else
       lastC[#lastC + 1] = b
@@ -686,17 +660,10 @@ local function scanEdenMemory(forceResync)
       end
     end
 
-    for _, blk in ipairs(preHeapList) do
-      local prev = heapBlocks[#heapBlocks]
-      if prev and (blk.guestAddr - (prev.guestAddr + prev.size) <= heapMergeGapBytes) then
-        local newEnd = math.max(prev.guestAddr + prev.size, blk.guestAddr + blk.size)
-        prev.size = newEnd - prev.guestAddr
-      else
-        heapBlocks[#heapBlocks + 1] = blk
-      end
+    heapBlocks, effHeapGap = coalesceCluster(preHeapList, heapFloorGap, isCustomGap)
+    if not isCustomGap then
+      state.autoHeapGap = math.max(state.autoHeapGap, effHeapGap)
     end
-
-    if #heapBlocks > 0 then mergeIntoLockedIntervals(heapBlocks, bestArenaBase) end
 
     for _, blk in ipairs(heapBlocks) do
       if (not largestHeapBlock) or (blk.size > largestHeapBlock.size) then largestHeapBlock = blk end
@@ -704,11 +671,30 @@ local function scanEdenMemory(forceResync)
 
     for cIdx, cl in ipairs(rwClusters) do
       if cIdx ~= heapClusterIdx then
+        local rawAliasCluster = {}
         for _, b in ipairs(cl) do
-          if b.size >= 0x200000 then aliasCandidates[#aliasCandidates + 1] = b end
+          if b.size >= 0x200000 then rawAliasCluster[#rawAliasCluster + 1] = b end
+        end
+        if #rawAliasCluster > 0 then
+          local mergedAlias, cGap = coalesceCluster(rawAliasCluster, aliasFloorGap, isCustomGap)
+          if (not isCustomGap) and cGap > effAliasGap then
+            effAliasGap = cGap
+          end
+          for _, aBlk in ipairs(mergedAlias) do
+            aliasCandidates[#aliasCandidates + 1] = aBlk
+          end
         end
       end
     end
+
+    if (not isCustomGap) and #aliasCandidates > 0 then
+      state.autoAliasGap = math.max(state.autoAliasGap, effAliasGap)
+    end
+
+    local allMergedToLock = {}
+    for _, blk in ipairs(heapBlocks) do allMergedToLock[#allMergedToLock + 1] = blk end
+    for _, blk in ipairs(aliasCandidates) do allMergedToLock[#allMergedToLock + 1] = blk end
+    if #allMergedToLock > 0 then mergeIntoLockedIntervals(allMergedToLock, bestArenaBase) end
   end
 
   if #heapBlocks == 0 then return "loading" end
@@ -758,7 +744,7 @@ local function scanEdenMemory(forceResync)
   local coreSigParts = {
     string.format("A:%X", bestArenaBase),
     string.format("M:%X:%X", mainNso.guestBase, mainNso.totalSize),
-    string.format("GAP:%X", heapMergeGapBytes),
+    string.format("GAP:%X:%X", effHeapGap, effAliasGap),
     string.format("SUB:%d", #subSdkList)
   }
   for idx, hBlk in ipairs(heapBlocks) do
@@ -821,10 +807,25 @@ local function scanEdenMemory(forceResync)
     if r.enable ~= false then activeCount = activeCount + 1 end
   end
 
+  local statusTip, mergeGapDesc
+  if isCustomGap then
+    mergeGapDesc = state.customGapDesc
+    statusTip    = string.format(" | Gap: %s", state.customGapDesc)
+  elseif #aliasCandidates > 0 then
+    mergeGapDesc = string.format("Auto (Base: %s | Heap: %s | Alias: %s)",
+      formatGapLabel(BASE_AUTO_GAP), formatGapLabel(effHeapGap), formatGapLabel(effAliasGap))
+    statusTip    = string.format(" | Gap: Heap=%s Alias=%s",
+      formatGapLabel(effHeapGap), formatGapLabel(effAliasGap))
+  else
+    mergeGapDesc = string.format("Auto (Base: %s | Heap: %s)",
+      formatGapLabel(BASE_AUTO_GAP), formatGapLabel(effHeapGap))
+    statusTip    = string.format(" | Gap: Heap=%s", formatGapLabel(effHeapGap))
+  end
+
   local summaryInfo = {
     arenaBase     = bestArenaBase,
-    engineName    = engineName,
     mergeGapDesc  = mergeGapDesc,
+    statusTip     = statusTip,
     mainGuest     = mainNso.guestBase,
     mainData      = mainDataVirt,
     mainSize      = mainNso.totalSize,
@@ -895,7 +896,7 @@ function adapter.scanOnce(previewOnly)
 
   if action == "sync" and info then
     if previewOnly then
-      return emurpm.syncAdapterRegions(adapter, emuRegions, EdenScanProfile, true)
+      return emurpm.syncAdapterRegions(adapter, emuRegions, makeScanProfileWithTip(EdenScanProfile, info.statusTip), true)
     end
 
     local titleTag = info.isUpdate
@@ -904,7 +905,7 @@ function adapter.scanOnce(previewOnly)
 
     log("==================================================================")
     log(string.format("[Eden] %s (NsArenaBase): 0x%X", titleTag, info.arenaBase))
-    log(string.format("  ├─ Engine = %s | Heap Merge Gap = %s", info.engineName, info.mergeGapDesc))
+    log(string.format("  ├─ Merge Gap = %s", info.mergeGapDesc))
     log(string.format("  ├─ [040] NsMain  = 0x%X (Size: 0x%X | NsMainData = 0x%X)",
       info.mainGuest, info.mainSize, info.mainData))
     if info.heapGuest then
@@ -920,7 +921,7 @@ function adapter.scanOnce(previewOnly)
     log(T("log_syncing", #emuRegions, info.activeCount))
     log("==================================================================")
 
-    local slots = emurpm.syncAdapterRegions(adapter, emuRegions, EdenScanProfile, false)
+    local slots = emurpm.syncAdapterRegions(adapter, emuRegions, makeScanProfileWithTip(EdenScanProfile, info.statusTip), false)
     state.lastMainHost = mainHost
     state.lastMainSize = info.mainSize
     state.lastMod0Off  = mod0Off

@@ -5,12 +5,13 @@
 -- ============================================================================
 if not emurpm then return nil end
 
-local VERSION = "3.2.0"
+local VERSION = "3.3.0"
 
 -- ==================== 1. 全局变量清理与适配器注册中心 ====================
 function emurpm.clearEmuGlobals()
   emurpm.adapterNoteSpecs = {}
   emurpm.adapterSlotKeys = {}
+  emurpm.adapterStatusTip = ""
   local hardMax = emurpm.HARD_MAX_REGIONS or 128
   for i = 1, hardMax do
     _G["EmuBase" .. i]   = nil
@@ -304,6 +305,7 @@ end
 -- 兼容旧外部脚本与插件的统一注入入口
 function emurpm.applyGlobals(regionCount, opts)
   emurpm.populateFormFromGlobals(regionCount, "adapter")
+  emurpm.adapterStatusTip = (opts and type(opts.statusTip) == "string") and opts.statusTip or ""
   if opts and opts.preserveUserPtrMode and emurpm.setPtrModeComboSelection then
     emurpm.setPtrModeComboSelection(opts.preserveUserPtrMode)
   end
@@ -328,6 +330,7 @@ function emurpm.syncAdapterRegions(adapter, regionList, scanOpts, previewOnly)
   emurpm.clearEmuGlobals()
 
   local opts = scanOpts or {}
+  local statusTip = (type(opts.statusTip) == "string") and opts.statusTip or ""
   EmuType3B     = (opts.type3B == true)
   EmuTypeBE2    = (opts.be2 == true)
   EmuTypeBE3    = (opts.be3 == true)
@@ -377,12 +380,13 @@ function emurpm.syncAdapterRegions(adapter, regionList, scanOpts, previewOnly)
 
   if previewOnly then
     emurpm.populateFormFromGlobals(slot, "adapter")
+    emurpm.adapterStatusTip = statusTip
     emurpm.adapterNoteSpecs = noteSpecs
     emurpm.adapterSlotKeys = slotKeys
     if emurpm.refreshResolvedLabels then emurpm.refreshResolvedLabels() end
     return slot
   else
-    emurpm.applyGlobals(slot, { fromAdapter = adapter, preserveUserPtrMode = preserveUserPtrMode })
+    emurpm.applyGlobals(slot, { fromAdapter = adapter, preserveUserPtrMode = preserveUserPtrMode, statusTip = statusTip })
     emurpm.adapterNoteSpecs = noteSpecs
     emurpm.adapterSlotKeys = slotKeys
     return slot
@@ -392,6 +396,7 @@ end
 -- 供所有适配器在检测到游戏关闭时调用：清理映射与表单，但保持插件后台监听（菜单切回“等待游戏...”）
 function emurpm.onAdapterGameClosed(adapter)
   emurpm.clearEmuGlobals()
+  emurpm.adapterStatusTip = ""
   emurpm.clearAll()
   if emurpm.restoreNativeMode then
     emurpm.restoreNativeMode(true) -- keepAdapter = true
@@ -682,6 +687,7 @@ end
 
 function emurpm.restoreNativeMode(keepAdapter)
   emurpm.pausedForPreview = false
+  emurpm.adapterStatusTip = ""
   if not keepAdapter then
     emurpm.stopActiveAdapter()
     emurpm.runMode = "idle"
