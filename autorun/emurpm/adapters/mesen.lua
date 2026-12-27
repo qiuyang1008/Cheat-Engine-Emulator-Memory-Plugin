@@ -4,7 +4,7 @@ if not emurpm then return nil end
 local adapter = {
   id       = "mesen",
   name     = "Mesen",
-  version  = "2.0.3",
+  version  = "2.0.4",
   priority = 50
 }
 
@@ -318,7 +318,7 @@ local function scanMesenTables(forceResync)
         for _, c in ipairs(coSlots) do
           if c.size == 0x800 then
             regHostSym("SnesCoprocRAM", c.ptr)
-            pushRegion("note_snes_sa1_iram", "SA-1 I-RAM (CoprocRAM)", c.ptr, 0x3000, c.size, false)
+            pushRegion("note_snes_sa1_iram", "SA-1 I-RAM (SnesCoprocRAM)", c.ptr, 0x3000, c.size, false)
             break
           end
         end
@@ -351,7 +351,7 @@ local function scanMesenTables(forceResync)
         end
         if chosenCo then
           regHostSym("SnesCoprocRAM", chosenCo.ptr)
-          pushRegion("note_snes_coproc", "SNES Coproc RAM (CoprocRAM)", chosenCo.ptr, 0x400000, chosenCo.size, false)
+          pushRegion("note_snes_coproc", "SNES Coproc RAM (SnesCoprocRAM)", chosenCo.ptr, 0x400000, chosenCo.size, false)
         end
       end
 
@@ -637,10 +637,10 @@ local function scanMesenTables(forceResync)
               pushRegion("note_pce_cdram", "PCE CD-ROM2 RAM (PceCDRAM)", p3, 0x80000, sz3, true)
             end
             if p4 and sz4 > 0 then
-              pushRegion("note_pce_cardram", "PCE Super CD RAM (CardRAM)", p4, 0x100000, sz4, true)
+              pushRegion("note_pce_cardram", "PCE Super CD RAM (PceCardRAM)", p4, 0x100000, sz4, true)
             end
             if pceArcadePtr and pceArcadeSz > 0 then
-              pushRegion("note_pce_arcade", "PCE Arcade Card 2MB (ArcadeRAM)", pceArcadePtr, 0x200000, pceArcadeSz, true)
+              pushRegion("note_pce_arcade", "PCE Arcade Card 2MB (PceArcadeRAM)", pceArcadePtr, 0x200000, pceArcadeSz, true)
             end
             if p2 and sz2 > 0 then
               pushRegion("note_pce_sram", "PCE Backup RAM (PceSRAM)", p2, 0xF70000, sz2, false)

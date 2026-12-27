@@ -5,12 +5,139 @@
 -- ============================================================================
 if not emurpm then return nil end
 
-local VERSION = "3.3.0"
+local VERSION = "3.4.0"
 
--- ==================== 1. 全局变量清理与适配器注册中心 ====================
+-- ==================== 1. 全局变量清理、虚拟模块与适配器注册中心 ====================
+function emurpm.clearVirtualModules()
+  if emurpm.virtualSymList then
+    pcall(function()
+      emurpm.virtualSymList.unregister()
+      emurpm.virtualSymList.destroy()
+    end)
+    emurpm.virtualSymList = nil
+  end
+  if type(emurpm.virtualEndSyms) == "table" then
+    for _, symName in ipairs(emurpm.virtualEndSyms) do
+      pcall(unregisterSymbol, symName)
+    end
+  end
+  emurpm.virtualEndSyms = {}
+end
+
+function emurpm.isVirtualModuleCatEnabled(cat)
+  if not cat then return false end
+  local c = tostring(cat):lower()
+  if frmEmuMemory then
+    if c == "main"   and frmEmuMemory.cbVModMain   then return frmEmuMemory.cbVModMain.Checked   end
+    if c == "heap"   and frmEmuMemory.cbVModHeap   then return frmEmuMemory.cbVModHeap.Checked   end
+    if c == "alias"  and frmEmuMemory.cbVModAlias  then return frmEmuMemory.cbVModAlias.Checked  end
+    if c == "subsdk" and frmEmuMemory.cbVModSubSdk then return frmEmuMemory.cbVModSubSdk.Checked end
+  end
+  local st = emurpm.settings
+  if not st then return true end
+  local v = st.Value["vmod_" .. c]
+  if v == nil or v == "" then return true end
+  return v == "1"
+end
+
+local function rangeOverlapsAccepted(accepted, startAddr, endAddr)
+  for _, item in ipairs(accepted) do
+    if startAddr < (item.base + item.size) and endAddr > item.base then
+      return true
+    end
+  end
+  return false
+end
+
+function emurpm.syncVirtualModules()
+  emurpm.clearVirtualModules()
+  if (not emurpm.isActive) or (not createSymbolList) then return end
+  local regs = emurpm.activeValidRegions
+  local meta = emurpm.adapterModuleMeta
+  if (not regs) or #regs == 0 or (not meta) then return end
+
+  local grouped = { main = {}, subsdk = {}, heap = {}, alias = {} }
+  for _, reg in ipairs(regs) do
+    local m = meta[reg.index]
+    if m and type(m.name) == "string" and m.name ~= ""
+       and (not reg.isUnlimited) and reg.memSize and reg.memSize > 0 then
+      local c = tostring(m.cat or "main"):lower()
+      if grouped[c] and emurpm.isVirtualModuleCatEnabled(c) then
+        grouped[c][#grouped[c] + 1] = {
+          name = m.name,
+          base = reg.virtBase,
+          endA = reg.virtBase + reg.memSize,
+          size = reg.memSize,
+          is64 = (m.is64 ~= false)
+        }
+      end
+    end
+  end
+
+  local toAdd    = {}
+  local seenName = {}
+
+  local function tryAccept(name, base, endA, is64)
+    if (not name) or name == "" or endA <= base then return end
+    local lowerName = name:lower()
+    if seenName[lowerName] then return end
+    if rangeOverlapsAccepted(toAdd, base, endA) then return end
+    seenName[lowerName] = true
+    toAdd[#toAdd + 1] = { name = name, base = base, size = endA - base, is64 = is64 }
+  end
+
+  local function tryAcceptSingleSpan(list)
+    if #list == 0 then return end
+    table.sort(list, function(a, b) return a.base < b.base end)
+    local first   = list[1]
+    local minBase = first.base
+    local maxEnd  = first.endA
+    for i = 2, #list do
+      if list[i].endA > maxEnd then maxEnd = list[i].endA end
+    end
+    tryAccept(first.name, minBase, maxEnd, first.is64)
+  end
+
+  -- 严格优先级：Main -> SubSdk (各独立动态库) -> Heap (唯一1个) -> Alias (唯一1个)
+  tryAcceptSingleSpan(grouped.main)
+
+  table.sort(grouped.subsdk, function(a, b) return a.base < b.base end)
+  for _, s in ipairs(grouped.subsdk) do
+    tryAccept(s.name, s.base, s.endA, s.is64)
+  end
+
+  tryAcceptSingleSpan(grouped.heap)
+  tryAcceptSingleSpan(grouped.alias)
+
+  if #toAdd == 0 then return end
+
+  local ok, sl = pcall(function()
+    local list = createSymbolList()
+    if not list then return nil end
+    for _, item in ipairs(toAdd) do
+      list.addModule(item.name, item.name, item.base, item.size, item.is64)
+    end
+    list.register()
+    return list
+  end)
+  if ok and sl then
+    emurpm.virtualSymList = sl
+    local endSyms = {}
+    for _, item in ipairs(toAdd) do
+      local endName = item.name .. "End"
+      emurpm.regSym(endName, item.base + item.size)
+      endSyms[#endSyms + 1] = endName
+    end
+    emurpm.virtualEndSyms = endSyms
+  else
+    emurpm.log("[EmuRPM] Failed to register virtual modules: " .. tostring(sl))
+  end
+end
+
 function emurpm.clearEmuGlobals()
   emurpm.adapterNoteSpecs = {}
   emurpm.adapterSlotKeys = {}
+  emurpm.adapterModuleMeta = {}
   emurpm.adapterStatusTip = ""
   local hardMax = emurpm.HARD_MAX_REGIONS or 128
   for i = 1, hardMax do
@@ -305,6 +432,7 @@ end
 -- 兼容旧外部脚本与插件的统一注入入口
 function emurpm.applyGlobals(regionCount, opts)
   emurpm.populateFormFromGlobals(regionCount, "adapter")
+  emurpm.adapterModuleMeta = (opts and type(opts.moduleMeta) == "table") and opts.moduleMeta or {}
   emurpm.adapterStatusTip = (opts and type(opts.statusTip) == "string") and opts.statusTip or ""
   if opts and opts.preserveUserPtrMode and emurpm.setPtrModeComboSelection then
     emurpm.setPtrModeComboSelection(opts.preserveUserPtrMode)
@@ -322,6 +450,7 @@ function emurpm.syncAdapterRegions(adapter, regionList, scanOpts, previewOnly)
   local unpackFn = table.unpack or unpack
   local noteSpecs = {}
   local slotKeys = {}
+  local modMeta = {}
   local preserveUserPtrMode = nil
   if (not previewOnly) and emurpm.activeAdapter == adapter
      and emurpm.userPtrMode and emurpm.userPtrMode ~= "auto" then
@@ -374,19 +503,27 @@ function emurpm.syncAdapterRegions(adapter, regionList, scanOpts, previewOnly)
           _G["EmuNote" .. slot] = r.note or ""
         end
         _G["EmuEnable" .. slot] = effEnable
+        if type(r.moduleName) == "string" and r.moduleName ~= "" then
+          modMeta[slot] = {
+            name = r.moduleName,
+            cat  = r.moduleCat or "main",
+            is64 = (r.moduleIs64 ~= false)
+          }
+        end
       end
     end
   end
 
   if previewOnly then
     emurpm.populateFormFromGlobals(slot, "adapter")
+    emurpm.adapterModuleMeta = modMeta
     emurpm.adapterStatusTip = statusTip
     emurpm.adapterNoteSpecs = noteSpecs
     emurpm.adapterSlotKeys = slotKeys
     if emurpm.refreshResolvedLabels then emurpm.refreshResolvedLabels() end
     return slot
   else
-    emurpm.applyGlobals(slot, { fromAdapter = adapter, preserveUserPtrMode = preserveUserPtrMode, statusTip = statusTip })
+    emurpm.applyGlobals(slot, { fromAdapter = adapter, preserveUserPtrMode = preserveUserPtrMode, statusTip = statusTip, moduleMeta = modMeta })
     emurpm.adapterNoteSpecs = noteSpecs
     emurpm.adapterSlotKeys = slotKeys
     return slot
@@ -395,6 +532,8 @@ end
 
 -- 供所有适配器在检测到游戏关闭时调用：清理映射与表单，但保持插件后台监听（菜单切回“等待游戏...”）
 function emurpm.onAdapterGameClosed(adapter)
+  emurpm.activeValidRegions = {}
+  emurpm.clearVirtualModules()
   emurpm.clearEmuGlobals()
   emurpm.adapterStatusTip = ""
   emurpm.clearAll()
@@ -688,6 +827,8 @@ end
 function emurpm.restoreNativeMode(keepAdapter)
   emurpm.pausedForPreview = false
   emurpm.adapterStatusTip = ""
+  emurpm.activeValidRegions = {}
+  emurpm.clearVirtualModules()
   if not keepAdapter then
     emurpm.stopActiveAdapter()
     emurpm.runMode = "idle"
@@ -846,6 +987,8 @@ function emurpm.emuSetAddress(sender, opts)
 
     emurpm.isActive = true
     emurpm.activeCount = #validRegions
+    emurpm.activeValidRegions = validRegions
+    emurpm.syncVirtualModules()
     emurpm.setEmuPointer()
     if onAPIPointerChange then
       onAPIPointerChange(emurpm.setEmuPointer)
@@ -870,6 +1013,8 @@ function emurpm.emuSetAddress(sender, opts)
   else
     emurpm.isActive = false
     emurpm.activeCount = 0
+    emurpm.activeValidRegions = {}
+    emurpm.clearVirtualModules()
     if emurpm.fastScanGuardTimer then
       emurpm.fastScanGuardTimer.Enabled = false
     end

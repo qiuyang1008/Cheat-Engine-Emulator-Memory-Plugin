@@ -4,7 +4,7 @@ if not emurpm then return nil end
 local adapter = {
   id       = "ppsspp",
   name     = "PPSSPP",
-  version  = "2.2.0",
+  version  = "2.2.1",
   priority = 50
 }
 
@@ -362,9 +362,9 @@ local function scanPpssppMemory(forceResync)
   local userMb     = arenaInfo.userRamSize // 0x100000
 
   emuRegions[#emuRegions + 1] = {
-    note         = TF("note_psp_user", "PSP User RAM %dMB (UserRAM)", userMb),
+    note         = TF("note_psp_user", "PSP User RAM %dMB (PspUserRAM)", userMb),
     noteKey      = "note_psp_user",
-    noteFallback = "PSP User RAM %dMB (UserRAM)",
+    noteFallback = "PSP User RAM %dMB (PspUserRAM)",
     noteArgs     = { userMb },
     base         = arenaInfo.uramHost,
     addr         = PSP_VIRT_USER_RAM,
@@ -372,18 +372,18 @@ local function scanPpssppMemory(forceResync)
     enable       = true
   }
   emuRegions[#emuRegions + 1] = {
-    note         = TF("note_psp_kernel", "PSP Kernel RAM 8MB (KernelRAM)"),
+    note         = TF("note_psp_kernel", "PSP Kernel RAM 8MB (PspKernelRAM)"),
     noteKey      = "note_psp_kernel",
-    noteFallback = "PSP Kernel RAM 8MB (KernelRAM)",
+    noteFallback = "PSP Kernel RAM 8MB (PspKernelRAM)",
     base         = arenaInfo.kramHost,
     addr         = PSP_VIRT_KERNEL_RAM,
     size         = PSP_SIZE_KERNEL_RAM,
     enable       = false
   }
   emuRegions[#emuRegions + 1] = {
-    note         = TF("note_psp_scratch", "PSP Scratchpad 16KB (Scratchpad)"),
+    note         = TF("note_psp_scratch", "PSP Scratchpad 16KB (PspScratchpad)"),
     noteKey      = "note_psp_scratch",
-    noteFallback = "PSP Scratchpad 16KB (Scratchpad)",
+    noteFallback = "PSP Scratchpad 16KB (PspScratchpad)",
     base         = arenaInfo.scratchHost,
     addr         = PSP_VIRT_SCRATCHPAD,
     size         = PSP_SIZE_SCRATCHPAD,

@@ -4,7 +4,7 @@
 return {
   code        = "en",
   name        = "English",
-  version     = "2.3.0",
+  version     = "2.4.0",
   winLangIds  = { 0x09 }, -- LANG_ENGLISH
   ceFolderPat = { "en_", "en-", "english" },
   strings     = {
@@ -74,6 +74,7 @@ return {
     cb_no_fastscan            = "Disable Fast Scan",
     cb_ext_all_scan           = "Expand 'All' Scan",
     cb_auto_activate          = "Auto-apply mapping on process attach",
+    lbl_vmod                  = "Virtual Modules:",
     btn_save                  = "Save",
     btn_apply                 = "Apply",
     btn_restore               = "Restore Native",
@@ -160,17 +161,17 @@ return {
     ctr_title_update          = "Detected 3DS memory expansion/new module, refreshed mapping",
 
     -- NDS / DSi (melonDS)
-    note_nds_main_4m          = "NDS Main RAM 4MB (MainRAM)",
-    note_nds_main_16m         = "DSi Main RAM 16MB (MainRAM)",
-    note_nds_swram            = "NDS Shared WRAM 32KB (SharedWRAM)",
-    note_nds_arm7             = "NDS ARM7 WRAM 64KB (ARM7WRAM)",
-    note_nds_dtcm             = "NDS ARM9 DTCM 16KB (DTCM)",
-    note_nds_rom              = "NDS Cart ROM (CartROM)",
+    note_nds_main_4m          = "NDS Main RAM 4MB (NdsMainRAM)",
+    note_nds_main_16m         = "DSi Main RAM 16MB (NdsMainRAM)",
+    note_nds_swram            = "NDS Shared WRAM 32KB (NdsSharedWRAM)",
+    note_nds_arm7             = "NDS ARM7 WRAM 64KB (NdsARM7WRAM)",
+    note_nds_dtcm             = "NDS ARM9 DTCM 16KB (NdsDTCM)",
+    note_nds_rom              = "NDS Cart ROM (NdsCartROM)",
 
     -- PSP (PPSSPP)
-    note_psp_user             = "PSP User RAM %dMB (UserRAM)",
-    note_psp_kernel           = "PSP Kernel RAM 8MB (KernelRAM)",
-    note_psp_scratch          = "PSP Scratchpad 16KB (Scratchpad)",
+    note_psp_user             = "PSP User RAM %dMB (PspUserRAM)",
+    note_psp_kernel           = "PSP Kernel RAM 8MB (PspKernelRAM)",
+    note_psp_scratch          = "PSP Scratchpad 16KB (PspScratchpad)",
 
     -- Retro / Mesen / Snes9x
     note_snes_wram            = "SNES WRAM 128KB (SnesWRAM)",
@@ -182,8 +183,8 @@ return {
     note_snes_sram_kb         = "SNES Save RAM %dKB (SnesSRAM)",
     note_snes_rom             = "SNES ROM (SnesROM)",
     note_snes_rom_kb          = "SNES ROM %dKB (SnesROM)",
-    note_snes_sa1_iram        = "SA-1 I-RAM (CoprocRAM)",
-    note_snes_coproc          = "SNES Coproc RAM (CoprocRAM)",
+    note_snes_sa1_iram        = "SA-1 I-RAM (SnesCoprocRAM)",
+    note_snes_coproc          = "SNES Coproc RAM (SnesCoprocRAM)",
     note_snes_cx4             = "CX4 Coproc RAM 8KB (SnesCoprocRAM)",
     note_snes_obc1            = "OBC1 Coproc RAM 8KB (SnesCoprocRAM)",
     note_sgb_wram             = "SGB Main RAM (GbWRAM)",
@@ -206,8 +207,8 @@ return {
     note_sms_sram             = "SMS/GG Save RAM (SmsSRAM)",
     note_pce_wram             = "PCE Work RAM (PceWRAM)",
     note_pce_cdram            = "PCE CD-ROM2 RAM (PceCDRAM)",
-    note_pce_cardram          = "PCE Super CD RAM (CardRAM)",
-    note_pce_arcade           = "PCE Arcade Card 2MB (ArcadeRAM)",
+    note_pce_cardram          = "PCE Super CD RAM (PceCardRAM)",
+    note_pce_arcade           = "PCE Arcade Card 2MB (PceArcadeRAM)",
     note_pce_sram             = "PCE Backup RAM (PceSRAM)",
     note_ws_wram              = "WS Main RAM (WsWRAM)",
     note_ws_sram              = "WS Save RAM (WsSRAM)"

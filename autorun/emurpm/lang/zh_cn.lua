@@ -4,7 +4,7 @@
 return {
   code        = "zh_cn",
   name        = "简体中文",
-  version     = "2.3.0",
+  version     = "2.4.0",
   winLangIds  = { 0x04 }, -- LANG_CHINESE
   ceFolderPat = { "zh", "cn", "chinese" },
   strings     = {
@@ -74,6 +74,7 @@ return {
     cb_no_fastscan            = "关闭快速扫描功能",
     cb_ext_all_scan           = "All类型搜索扩展",
     cb_auto_activate          = "附加进程时自动应用映射",
+    lbl_vmod                  = "虚拟模块化：",
     btn_save                  = "保存配置",
     btn_apply                 = "应用映射",
     btn_restore               = "恢复原生模式",
@@ -160,17 +161,17 @@ return {
     ctr_title_update          = "检测到 3DS 游戏内存扩展/新模块，已增量刷新映射",
 
     -- NDS / DSi (melonDS)
-    note_nds_main_4m          = "NDS主内存 4MB (MainRAM)",
-    note_nds_main_16m         = "DSi主内存 16MB (MainRAM)",
-    note_nds_swram            = "NDS共享内存 32KB (SharedWRAM)",
-    note_nds_arm7             = "NDS协处理器内存 64KB (ARM7WRAM)",
-    note_nds_dtcm             = "NDS高速数据栈 16KB (DTCM)",
-    note_nds_rom              = "NDS卡带ROM缓冲 (CartROM)",
+    note_nds_main_4m          = "NDS主内存 4MB (NdsMainRAM)",
+    note_nds_main_16m         = "DSi主内存 16MB (NdsMainRAM)",
+    note_nds_swram            = "NDS共享内存 32KB (NdsSharedWRAM)",
+    note_nds_arm7             = "NDS协处理器内存 64KB (NdsARM7WRAM)",
+    note_nds_dtcm             = "NDS高速数据栈 16KB (NdsDTCM)",
+    note_nds_rom              = "NDS卡带ROM缓冲 (NdsCartROM)",
 
     -- PSP (PPSSPP)
-    note_psp_user             = "PSP用户主内存 %dMB (UserRAM)",
-    note_psp_kernel           = "PSP内核内存 8MB (KernelRAM)",
-    note_psp_scratch          = "PSP高速暂存区 16KB (Scratchpad)",
+    note_psp_user             = "PSP用户主内存 %dMB (PspUserRAM)",
+    note_psp_kernel           = "PSP内核内存 8MB (PspKernelRAM)",
+    note_psp_scratch          = "PSP高速暂存区 16KB (PspScratchpad)",
 
     -- 复古机 / Mesen / Snes9x
     note_snes_wram            = "SFC主内存 128KB (SnesWRAM)",
@@ -182,8 +183,8 @@ return {
     note_snes_sram_kb         = "SFC存档RAM %dKB (SnesSRAM)",
     note_snes_rom             = "SFC只读ROM (SnesROM)",
     note_snes_rom_kb          = "SFC只读ROM %dKB (SnesROM)",
-    note_snes_sa1_iram        = "SA-1内部RAM (CoprocRAM)",
-    note_snes_coproc          = "SFC协处理器 (CoprocRAM)",
+    note_snes_sa1_iram        = "SA-1内部RAM (SnesCoprocRAM)",
+    note_snes_coproc          = "SFC协处理器 (SnesCoprocRAM)",
     note_snes_cx4             = "CX4协处理器RAM 8KB(SnesCoprocRAM)",
     note_snes_obc1            = "OBC1协处理器RAM 8KB(SnesCoprocRAM)",
     note_sgb_wram             = "SGB主内存 (GbWRAM)",
@@ -206,8 +207,8 @@ return {
     note_sms_sram             = "SMS/GG存档 (SmsSRAM)",
     note_pce_wram             = "PCE基础主存 (PceWRAM)",
     note_pce_cdram            = "PCE光盘主存 (PceCDRAM)",
-    note_pce_cardram          = "PCE超级光盘主存 (CardRAM)",
-    note_pce_arcade           = "PCE街机卡2MB (ArcadeRAM)",
+    note_pce_cardram          = "PCE超级光盘主存 (PceCardRAM)",
+    note_pce_arcade           = "PCE街机卡2MB (PceArcadeRAM)",
     note_pce_sram             = "PCE存档RAM (PceSRAM)",
     note_ws_wram              = "WS主内存 (WsWRAM)",
     note_ws_sram              = "WS存档RAM (WsSRAM)"

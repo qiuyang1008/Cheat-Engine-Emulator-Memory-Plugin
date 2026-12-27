@@ -10,10 +10,11 @@ if not emurpm then return nil end
 local CUSTOM_HEAP_MERGE_GAP = ""
 
 local adapter = {
-  id       = "ryubing",
-  name     = "Ryubing",
-  version  = "2.2.0",
-  priority = 50
+  id                     = "ryubing",
+  name                   = "Ryubing",
+  version                = "2.3.0",
+  priority               = 50,
+  supportsVirtualModules = true
 }
 
 local isValidPtr       = emurpm.isValidPtr
@@ -1061,7 +1062,7 @@ local function scanRyuMemory(forceResync)
   local hardMaxRegions = emurpm.HARD_MAX_REGIONS or 128
   local emuRegions     = {}
   local unpackFn = table.unpack or unpack
-  local function pushRegion(noteKey, noteFallback, noteArgs, hostBase, guestAddr, size, enable)
+  local function pushRegion(noteKey, noteFallback, noteArgs, hostBase, guestAddr, size, enable, moduleName, moduleCat)
     if #emuRegions < hardMaxRegions then
       emuRegions[#emuRegions + 1] = {
         note         = TF(noteKey, noteFallback, unpackFn(noteArgs or {})),
@@ -1071,31 +1072,34 @@ local function scanRyuMemory(forceResync)
         base         = hostBase,
         addr         = guestAddr,
         size         = size,
-        enable       = (enable ~= false)
+        enable       = (enable ~= false),
+        moduleName   = moduleName,
+        moduleCat    = moduleCat,
+        moduleIs64   = true
       }
     end
   end
 
-  pushRegion("note_ns_main", "Switch Main (NsMain)", nil, mainMapHost, mainMapGuest, mainMapSize, true)
+  pushRegion("note_ns_main", "Switch Main (NsMain)", nil, mainMapHost, mainMapGuest, mainMapSize, true, "NsMain", "main")
 
   if #heapBlocks == 1 then
-    pushRegion("note_ns_heap", "Switch Heap (NsHeap)", nil, heapBlocks[1].hostBase, heapBlocks[1].guestAddr, heapBlocks[1].size, true)
+    pushRegion("note_ns_heap", "Switch Heap (NsHeap)", nil, heapBlocks[1].hostBase, heapBlocks[1].guestAddr, heapBlocks[1].size, true, "NsHeap", "heap")
   else
     for idx, hBlk in ipairs(heapBlocks) do
       local symName = (idx == 1) and "NsHeap" or ("NsHeap" .. idx)
-      pushRegion("note_ns_heap_n", "Switch Heap %d (%s)", { idx, symName }, hBlk.hostBase, hBlk.guestAddr, hBlk.size, true)
+      pushRegion("note_ns_heap_n", "Switch Heap %d (%s)", { idx, symName }, hBlk.hostBase, hBlk.guestAddr, hBlk.size, true, "NsHeap", "heap")
     end
   end
 
   for idx, aBlk in ipairs(aliasCandidates) do
     local symName = (idx == 1) and "NsAlias" or ("NsAlias" .. idx)
-    pushRegion("note_ns_alias_n", "Switch Alias %d (%s)", { idx, symName }, aBlk.hostBase, aBlk.guestAddr, aBlk.size, true)
+    pushRegion("note_ns_alias_n", "Switch Alias %d (%s)", { idx, symName }, aBlk.hostBase, aBlk.guestAddr, aBlk.size, true, "NsAlias", "alias")
   end
 
   for idx = 1, #subSdkList do
     local sub = subSdkList[idx]
     local symName = "NsSubSdk" .. (idx - 1)
-    pushRegion("note_ns_subsdk_n", "Switch SubSdk %d (%s)", { idx - 1, symName }, sub.hostBase, sub.guestBase, sub.totalSize, false)
+    pushRegion("note_ns_subsdk_n", "Switch SubSdk %d (%s)", { idx - 1, symName }, sub.hostBase, sub.guestBase, sub.totalSize, false, symName, "subsdk")
   end
 
   local coreSigParts = {

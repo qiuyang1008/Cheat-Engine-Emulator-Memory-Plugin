@@ -5,7 +5,7 @@
 -- ============================================================================
 if not emurpm then return nil end
 
-local VERSION = "3.3.0"
+local VERSION = "3.4.0"
 
 local ctx = emurpm._ctx or {}
 local CA_HIDE = ctx.CA_HIDE or caHide or 1
@@ -158,6 +158,7 @@ function emurpm.syncAllCheckboxStates()
 end
 
 function emurpm.clearSingleRow(i)
+  if emurpm.adapterModuleMeta then emurpm.adapterModuleMeta[i] = nil end
   if not frmEmuMemory or not frmEmuMemory.groups or not frmEmuMemory.groups[i] then return end
   local grp = frmEmuMemory.groups[i]
   local prevPop = emurpm.isPopulatingForm
@@ -322,9 +323,12 @@ function emurpm.setRegionCapacity(newMax, skipRelayout)
   end
 end
 
--- 清空全部表单输入与预览（不改动插件全局偏好 cbAutoActivate / cbExtAllScan）
+-- 清空全部表单输入与预览（不改动插件全局偏好 cbAutoActivate / cbExtAllScan / cbVMod*）
 function emurpm.clearAll()
   emurpm.adapterNoteSpecs = {}
+  emurpm.adapterModuleMeta = {}
+  emurpm.activeValidRegions = {}
+  if emurpm.clearVirtualModules then emurpm.clearVirtualModules() end
   emurpm.adapterStatusTip = ""
   emurpm.forcedPtrMode    = nil
   emurpm.userPtrMode      = "auto"
@@ -403,6 +407,11 @@ function emurpm.getScreenDimensions()
     end
   end)
   return sw, sh
+end
+
+function emurpm.shouldShowVirtualModuleBar()
+  return (emurpm.matchedAdapter ~= nil and emurpm.matchedAdapter.supportsVirtualModules == true)
+      or (emurpm.activeAdapter  ~= nil and emurpm.activeAdapter.supportsVirtualModules == true)
 end
 
 function emurpm.buildEmuForm()
@@ -641,6 +650,45 @@ function emurpm.buildEmuForm()
   end
   frmEmuMemory.cbAutoActivate = cbAuto
 
+  local lblVMod = createLabel(frmEmuMemory)
+  lblVMod.Caption = emurpm.T("lbl_vmod")
+  frmEmuMemory.lblVMod = lblVMod
+
+  local cbVModMain = createCheckBox(frmEmuMemory)
+  cbVModMain.Caption = "Main"
+  cbVModMain.Checked = true
+  frmEmuMemory.cbVModMain = cbVModMain
+
+  local cbVModHeap = createCheckBox(frmEmuMemory)
+  cbVModHeap.Caption = "Heap"
+  cbVModHeap.Checked = true
+  frmEmuMemory.cbVModHeap = cbVModHeap
+
+  local cbVModAlias = createCheckBox(frmEmuMemory)
+  cbVModAlias.Caption = "Alias"
+  cbVModAlias.Checked = true
+  frmEmuMemory.cbVModAlias = cbVModAlias
+
+  local cbVModSubSdk = createCheckBox(frmEmuMemory)
+  cbVModSubSdk.Caption = "SubSdk"
+  cbVModSubSdk.Checked = true
+  frmEmuMemory.cbVModSubSdk = cbVModSubSdk
+
+  local function bindVModToggle(cb, prefKey)
+    cb.OnClick = function()
+      if emurpm.isBuildingForm or emurpm.isPopulatingForm then return end
+      emurpm.settings.Value[prefKey] = cb.Checked and "1" or "0"
+      if emurpm.isActive and emurpm.syncVirtualModules then
+        emurpm.syncVirtualModules()
+        emurpm.refreshCEViews()
+      end
+    end
+  end
+  bindVModToggle(cbVModMain,   "vmod_main")
+  bindVModToggle(cbVModHeap,   "vmod_heap")
+  bindVModToggle(cbVModAlias,  "vmod_alias")
+  bindVModToggle(cbVModSubSdk, "vmod_subsdk")
+
   local lblPtrMode = createLabel(frmEmuMemory)
   lblPtrMode.Caption = emurpm.T("lbl_ptr_mode")
   frmEmuMemory.lblPtrMode = lblPtrMode
@@ -850,7 +898,54 @@ function emurpm.buildEmuForm()
     end
 
     local optTotalH = (#optLines * optRowH) + ((#optLines - 1) * rowVGap)
-    local optStartTop = btnTop - math.floor(6 * dpiScale) - optTotalH
+    local showVMod  = emurpm.shouldShowVirtualModuleBar and emurpm.shouldShowVirtualModuleBar() or false
+    local optStartTop
+    if showVMod then
+      local vmodTitleW = (lblVMod.Width and lblVMod.Width > 40) and lblVMod.Width or math.floor(170 * dpiScale)
+      local vmodStartX = col0X + vmodTitleW + math.floor(6 * dpiScale)
+      local vmodGap    = math.floor(14 * dpiScale)
+      local vmodItems  = {
+        { ctrl = cbVModMain,   fallbackW = math.floor(56 * dpiScale) },
+        { ctrl = cbVModHeap,   fallbackW = math.floor(56 * dpiScale) },
+        { ctrl = cbVModAlias,  fallbackW = math.floor(56 * dpiScale) },
+        { ctrl = cbVModSubSdk, fallbackW = math.floor(68 * dpiScale) }
+      }
+      local vmodLines = { {} }
+      local vxX = vmodStartX
+      for _, it in ipairs(vmodItems) do
+        local cw = (it.ctrl.Width and it.ctrl.Width > 30) and it.ctrl.Width or it.fallbackW
+        if #vmodLines[#vmodLines] > 0 and (vxX + cw > rightEdge) then
+          vmodLines[#vmodLines + 1] = {}
+          vxX = vmodStartX
+        end
+        it.x = vxX
+        vmodLines[#vmodLines][#vmodLines[#vmodLines] + 1] = it
+        vxX = vxX + cw + vmodGap
+      end
+      local vmodTotalH = (#vmodLines * cbH) + ((#vmodLines - 1) * rowVGap)
+      local vmodTop    = btnTop - math.floor(6 * dpiScale) - vmodTotalH
+      lblVMod.Left    = col0X
+      lblVMod.Top     = vmodTop + math.max(0, math.floor((cbH - sampleLblH) / 2))
+      lblVMod.Visible = true
+      for lineIdx, lineItems in ipairs(vmodLines) do
+        local yTop = vmodTop + (lineIdx - 1) * (cbH + rowVGap)
+        for _, it in ipairs(lineItems) do
+          it.ctrl.Left    = it.x
+          it.ctrl.Top     = yTop
+          it.ctrl.Visible = true
+        end
+      end
+      optStartTop = vmodTop - math.floor(5 * dpiScale) - optTotalH
+    else
+      lblVMod.Visible      = false
+      cbVModMain.Visible   = false
+      cbVModHeap.Visible   = false
+      cbVModAlias.Visible  = false
+      cbVModSubSdk.Visible = false
+      optStartTop = btnTop - math.floor(6 * dpiScale) - optTotalH
+    end
+    frmEmuMemory._vmodBarShown = showVMod
+
     for lineIdx, lineItems in ipairs(optLines) do
       local yTop = optStartTop + (lineIdx - 1) * (optRowH + rowVGap)
       for _, u in ipairs(lineItems) do
@@ -1134,21 +1229,19 @@ function emurpm.updateStatusUI()
       frmEmuMemory.btnAutoAddr.Enabled = (pid ~= 0 and emurpm.matchedAdapter ~= nil)
     end
     if frmEmuMemory.lblStatus then
-      local fsTip   = (frmEmuMemory.cbNoFastScan and frmEmuMemory.cbNoFastScan.Checked) and emurpm.T("status_nofast_tip") or ""
       local visRows = emurpm.currentVisibleRows or emurpm.VISIBLE_ROWS
       local capTip  = (emurpm.MAX_REGIONS > visRows) and emurpm.T("status_cap_tip", emurpm.MAX_REGIONS) or ""
       local adTip   = (type(emurpm.adapterStatusTip) == "string") and emurpm.adapterStatusTip or ""
-      local tailTip = fsTip .. adTip
 
       if emurpm.isActive and count > 0 then
         if emurpm.runMode == "adapter_active" and emurpm.activeAdapter then
-          frmEmuMemory.lblStatus.Caption = emurpm.T("status_adapter_active", emurpm.activeAdapter.name, count, capTip, tailTip)
+          frmEmuMemory.lblStatus.Caption = emurpm.T("status_adapter_active", emurpm.activeAdapter.name, count, capTip, adTip)
           frmEmuMemory.lblStatus.Font.Color = 0x1B7F2A
         elseif emurpm.runMode == "adapter_manual" and emurpm.matchedAdapter then
-          frmEmuMemory.lblStatus.Caption = emurpm.T("status_adapter_manual", emurpm.matchedAdapter.name, count, capTip, tailTip)
+          frmEmuMemory.lblStatus.Caption = emurpm.T("status_adapter_manual", emurpm.matchedAdapter.name, count, capTip, adTip)
           frmEmuMemory.lblStatus.Font.Color = 0x0066AA
         else
-          frmEmuMemory.lblStatus.Caption = emurpm.T("status_manual_active", count, capTip, fsTip)
+          frmEmuMemory.lblStatus.Caption = emurpm.T("status_manual_active", count, capTip, "")
           frmEmuMemory.lblStatus.Font.Color = 0x1B7F2A
         end
       elseif emurpm.runMode == "adapter_wait" and emurpm.activeAdapter then
@@ -1158,6 +1251,10 @@ function emurpm.updateStatusUI()
         frmEmuMemory.lblStatus.Caption = emurpm.T("status_native")
         frmEmuMemory.lblStatus.Font.Color = 0x555555
       end
+    end
+    local showVMod = emurpm.shouldShowVirtualModuleBar and emurpm.shouldShowVirtualModuleBar() or false
+    if frmEmuMemory._vmodBarShown ~= showVMod and frmEmuMemory.relayout then
+      frmEmuMemory.relayout()
     end
   end
 
@@ -1201,6 +1298,18 @@ function emurpm.saveGlobalPrefs()
   if frmEmuMemory and frmEmuMemory.cbExtAllScan then
     emurpm.settings.Value["ext_all_scan"] = frmEmuMemory.cbExtAllScan.Checked and "1" or "0"
   end
+  if frmEmuMemory and frmEmuMemory.cbVModMain then
+    emurpm.settings.Value["vmod_main"] = frmEmuMemory.cbVModMain.Checked and "1" or "0"
+  end
+  if frmEmuMemory and frmEmuMemory.cbVModHeap then
+    emurpm.settings.Value["vmod_heap"] = frmEmuMemory.cbVModHeap.Checked and "1" or "0"
+  end
+  if frmEmuMemory and frmEmuMemory.cbVModAlias then
+    emurpm.settings.Value["vmod_alias"] = frmEmuMemory.cbVModAlias.Checked and "1" or "0"
+  end
+  if frmEmuMemory and frmEmuMemory.cbVModSubSdk then
+    emurpm.settings.Value["vmod_subsdk"] = frmEmuMemory.cbVModSubSdk.Checked and "1" or "0"
+  end
   emurpm.settings.Value["language"] = tostring(emurpm.langSetting or "auto")
   emurpm.saveWindowSize()
 end
@@ -1219,6 +1328,15 @@ function emurpm.loadGlobalPrefs()
     if frmEmuMemory.cbExtAllScan then
       frmEmuMemory.cbExtAllScan.Checked = (emurpm.settings.Value["ext_all_scan"] == "1")
     end
+    local function readDefaultOn(key)
+      local v = emurpm.settings.Value[key]
+      if v == nil or v == "" then return true end
+      return v ~= "0"
+    end
+    if frmEmuMemory.cbVModMain   then frmEmuMemory.cbVModMain.Checked   = readDefaultOn("vmod_main")   end
+    if frmEmuMemory.cbVModHeap   then frmEmuMemory.cbVModHeap.Checked   = readDefaultOn("vmod_heap")   end
+    if frmEmuMemory.cbVModAlias  then frmEmuMemory.cbVModAlias.Checked  = readDefaultOn("vmod_alias")  end
+    if frmEmuMemory.cbVModSubSdk then frmEmuMemory.cbVModSubSdk.Checked = readDefaultOn("vmod_subsdk") end
     emurpm.isBuildingForm = prevBuild
   end
   emurpm.applySavedWindowSize()
@@ -1586,6 +1704,9 @@ function emurpm.onProcessChanged()
   emurpm.previewBackup = nil
   emurpm.adapterEnableOverrides = {}
   emurpm.adapterSlotKeys = {}
+  emurpm.adapterModuleMeta = {}
+  emurpm.activeValidRegions = {}
+  if emurpm.clearVirtualModules then emurpm.clearVirtualModules() end
   emurpm.adapterStatusTip = ""
   emurpm.formTextDirty = false
   local needCleanup = emurpm.isActive or emurpm.pendingNativeCleanup
@@ -1933,6 +2054,9 @@ function emurpm.applyUITranslations()
       frmEmuMemory.cbExtAllScan.Caption = emurpm.T("cb_ext_all_scan")
     end
     frmEmuMemory.cbAutoActivate.Caption = emurpm.T("cb_auto_activate")
+    if frmEmuMemory.lblVMod then
+      frmEmuMemory.lblVMod.Caption = emurpm.T("lbl_vmod")
+    end
     frmEmuMemory.btnSave.Caption        = emurpm.T("btn_save")
     frmEmuMemory.btnApply.Caption       = emurpm.T("btn_apply")
     frmEmuMemory.btnRestore.Caption     = emurpm.T("btn_restore")

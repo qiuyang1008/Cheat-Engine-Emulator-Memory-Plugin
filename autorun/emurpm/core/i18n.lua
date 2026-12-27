@@ -4,7 +4,7 @@
 -- ============================================================================
 if not emurpm then return nil end
 
-local VERSION = "3.2.0"
+local VERSION = "3.4.0"
 
 local ctx = emurpm._ctx or {}
 local MainFormRef = ctx.MainFormRef or getMainForm()
@@ -58,6 +58,7 @@ local BUILTIN_EN_FALLBACK = {
   cb_ext_all_scan           = "Expand 'All' Scan",
   status_allscan_fail       = "⚠ Failed to update CE 'All' scan settings (check Debug Log).",
   cb_auto_activate          = "Auto-apply mapping on process attach",
+  lbl_vmod                  = "Virtual Modules:",
   about_update_unchecked    = "Not checked yet. Click 'Check for Updates' to check.",
   btn_save                  = "Save",
   btn_apply                 = "Apply",

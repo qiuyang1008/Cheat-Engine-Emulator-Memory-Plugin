@@ -11,11 +11,23 @@
 -- ============================================================================
 
 emurpm = emurpm or {}
+if emurpm.virtualSymList then
+  pcall(function()
+    emurpm.virtualSymList.unregister()
+    emurpm.virtualSymList.destroy()
+  end)
+  emurpm.virtualSymList = nil
+end
+if type(emurpm.virtualEndSyms) == "table" then
+  for _, symName in ipairs(emurpm.virtualEndSyms) do
+    pcall(unregisterSymbol, symName)
+  end
+end
 local prevActiveAdapter = emurpm.activeAdapter
 if prevActiveAdapter and prevActiveAdapter.stop then
   pcall(prevActiveAdapter.stop)
 end
-emurpm.VERSION = "3.3.0"
+emurpm.VERSION = "3.4.0"
 emurpm.META = {
   author = "Riki",
   github = "https://github.com/qiuyang1008/Cheat-Engine-Emulator-Memory-Plugin",
@@ -58,6 +70,10 @@ emurpm.formDirtyManual        = false
 emurpm.formTextDirty          = false
 emurpm.adapterEnableOverrides = {}
 emurpm.adapterSlotKeys        = {}
+emurpm.virtualSymList         = nil
+emurpm.virtualEndSyms         = {}
+emurpm.adapterModuleMeta      = {}
+emurpm.activeValidRegions     = {}
 emurpm.currentProcKey       = ""
 emurpm.lastOpenedPid        = getOpenedProcessID() or 0
 emurpm.pendingNativeCleanup = false
