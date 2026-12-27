@@ -633,6 +633,17 @@ local function scanEdenMemory(forceResync)
   if heapClusterIdx then
     local rawHCluster = rwClusters[heapClusterIdx]
 
+    if state.lockedOriginBlock then
+      local lockEnd = state.lockedOriginBlock.guestAddr + state.lockedOriginBlock.size
+      local sameCluster = (rawHCluster[1].guestAddr >= state.lockedOriginBlock.guestAddr
+                           and (rawHCluster[1].guestAddr - lockEnd) < CLUSTER_SPLIT_GAP)
+                       or (state.lockedOriginBlock.guestAddr >= rawHCluster[1].guestAddr
+                           and (state.lockedOriginBlock.guestAddr - rawHCluster[1].guestAddr) < CLUSTER_SPLIT_GAP)
+      if not sameCluster then
+        state.lockedOriginBlock = nil
+      end
+    end
+
     if (rawHCluster[1].guestAddr % 0x200000) == 0 then
       if (not state.lockedOriginBlock) or (rawHCluster[1].guestAddr < state.lockedOriginBlock.guestAddr) then
         state.lockedOriginBlock = {
@@ -646,7 +657,9 @@ local function scanEdenMemory(forceResync)
     end
 
     local preHeapList = {}
-    if state.lockedOriginBlock and (state.lockedOriginBlock.guestAddr + state.lockedOriginBlock.size) <= rawHCluster[1].guestAddr then
+    if state.lockedOriginBlock
+       and (state.lockedOriginBlock.guestAddr + state.lockedOriginBlock.size) <= rawHCluster[1].guestAddr
+       and (rawHCluster[1].guestAddr - (state.lockedOriginBlock.guestAddr + state.lockedOriginBlock.size)) < CLUSTER_SPLIT_GAP then
       preHeapList[#preHeapList + 1] = {
         hostBase  = state.lockedOriginBlock.hostBase,
         guestAddr = state.lockedOriginBlock.guestAddr,
