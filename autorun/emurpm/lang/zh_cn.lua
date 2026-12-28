@@ -4,7 +4,7 @@
 return {
   code        = "zh_cn",
   name        = "简体中文",
-  version     = "2.4.0",
+  version     = "2.5.0",
   winLangIds  = { 0x04 }, -- LANG_CHINESE
   ceFolderPat = { "zh", "cn", "chinese" },
   strings     = {
@@ -141,6 +141,7 @@ return {
     note_ns_heap_n            = "NS主堆%d (%s)",
     note_ns_alias_n           = "NS扩展堆%d (%s)",
     note_ns_subsdk_n          = "NS子模块%d (%s)",
+    note_ns_sdk               = "NS系统库 (NsSdk)",
     ns_engine_other           = "其他游戏",
     ns_gap_custom_mb          = "%sMB (自定义参数)",
     ns_gap_custom_kb          = "%sKB (自定义参数)",

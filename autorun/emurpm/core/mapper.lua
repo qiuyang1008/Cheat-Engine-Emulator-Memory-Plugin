@@ -5,23 +5,37 @@
 -- ============================================================================
 if not emurpm then return nil end
 
-local VERSION = "3.4.0"
+local VERSION = "3.5.0"
 
 -- ==================== 1. 全局变量清理、虚拟模块与适配器注册中心 ====================
-function emurpm.clearVirtualModules()
+function emurpm.clearVirtualModules(skipSymRefresh)
+  local hadAny = (emurpm.virtualSymList ~= nil)
   if emurpm.virtualSymList then
-    pcall(function()
-      emurpm.virtualSymList.unregister()
-      emurpm.virtualSymList.destroy()
-    end)
+    local sl = emurpm.virtualSymList
     emurpm.virtualSymList = nil
+    if type(emurpm.virtualModNames) == "table" then
+      for _, mName in ipairs(emurpm.virtualModNames) do
+        pcall(function()
+          if sl.deleteModule then sl.deleteModule(mName) end
+        end)
+      end
+    end
+    pcall(function() if sl.clear then sl.clear() end end)
+    pcall(function() if sl.unregister then sl.unregister() end end)
+    pcall(function() if sl.destroy then sl.destroy() end end)
   end
+  emurpm.virtualModNames = {}
+
   if type(emurpm.virtualEndSyms) == "table" then
     for _, symName in ipairs(emurpm.virtualEndSyms) do
       pcall(unregisterSymbol, symName)
     end
   end
   emurpm.virtualEndSyms = {}
+
+  if hadAny and (not skipSymRefresh) and reinitializeSymbolhandler then
+    pcall(reinitializeSymbolhandler, false)
+  end
 end
 
 function emurpm.isVirtualModuleCatEnabled(cat)
@@ -32,11 +46,12 @@ function emurpm.isVirtualModuleCatEnabled(cat)
     if c == "heap"   and frmEmuMemory.cbVModHeap   then return frmEmuMemory.cbVModHeap.Checked   end
     if c == "alias"  and frmEmuMemory.cbVModAlias  then return frmEmuMemory.cbVModAlias.Checked  end
     if c == "subsdk" and frmEmuMemory.cbVModSubSdk then return frmEmuMemory.cbVModSubSdk.Checked end
+    if c == "sdk"    and frmEmuMemory.cbVModSdk    then return frmEmuMemory.cbVModSdk.Checked    end
   end
   local st = emurpm.settings
-  if not st then return true end
+  if not st then return c == "main" end
   local v = st.Value["vmod_" .. c]
-  if v == nil or v == "" then return true end
+  if v == nil or v == "" then return c == "main" end
   return v == "1"
 end
 
@@ -50,13 +65,24 @@ local function rangeOverlapsAccepted(accepted, startAddr, endAddr)
 end
 
 function emurpm.syncVirtualModules()
-  emurpm.clearVirtualModules()
-  if (not emurpm.isActive) or (not createSymbolList) then return end
+  local hadPrev = (emurpm.virtualSymList ~= nil)
+  emurpm.clearVirtualModules(true)
+  if (not emurpm.isActive) or (not createSymbolList) then
+    if hadPrev and reinitializeSymbolhandler then
+      pcall(reinitializeSymbolhandler, false)
+    end
+    return
+  end
   local regs = emurpm.activeValidRegions
   local meta = emurpm.adapterModuleMeta
-  if (not regs) or #regs == 0 or (not meta) then return end
+  if (not regs) or #regs == 0 or (not meta) then
+    if hadPrev and reinitializeSymbolhandler then
+      pcall(reinitializeSymbolhandler, false)
+    end
+    return
+  end
 
-  local grouped = { main = {}, subsdk = {}, heap = {}, alias = {} }
+  local grouped = { main = {}, subsdk = {}, sdk = {}, heap = {}, alias = {} }
   for _, reg in ipairs(regs) do
     local m = meta[reg.index]
     if m and type(m.name) == "string" and m.name ~= ""
@@ -64,11 +90,12 @@ function emurpm.syncVirtualModules()
       local c = tostring(m.cat or "main"):lower()
       if grouped[c] and emurpm.isVirtualModuleCatEnabled(c) then
         grouped[c][#grouped[c] + 1] = {
-          name = m.name,
-          base = reg.virtBase,
-          endA = reg.virtBase + reg.memSize,
-          size = reg.memSize,
-          is64 = (m.is64 ~= false)
+          name         = m.name,
+          base         = reg.virtBase,
+          endA         = reg.virtBase + reg.memSize,
+          size         = reg.memSize,
+          baseOverride = m.baseOverride,
+          is64         = (m.is64 ~= false)
         }
       end
     end
@@ -92,13 +119,22 @@ function emurpm.syncVirtualModules()
     local first   = list[1]
     local minBase = first.base
     local maxEnd  = first.endA
-    for i = 2, #list do
+    local ovBase  = nil
+    for i = 1, #list do
       if list[i].endA > maxEnd then maxEnd = list[i].endA end
+      if list[i].baseOverride and list[i].baseOverride >= 0 and list[i].baseOverride < maxEnd then
+        if (not ovBase) or list[i].baseOverride < ovBase then
+          ovBase = list[i].baseOverride
+        end
+      end
+    end
+    if ovBase and ovBase < minBase and (not rangeOverlapsAccepted(toAdd, ovBase, maxEnd)) then
+      minBase = ovBase
     end
     tryAccept(first.name, minBase, maxEnd, first.is64)
   end
 
-  -- 严格优先级：Main -> SubSdk (各独立动态库) -> Heap (唯一1个) -> Alias (唯一1个)
+  -- 严格优先级：Main -> SubSdk (各独立动态库) -> Sdk (nnSdk) -> Heap (唯一1个) -> Alias (唯一1个)
   tryAcceptSingleSpan(grouped.main)
 
   table.sort(grouped.subsdk, function(a, b) return a.base < b.base end)
@@ -106,10 +142,16 @@ function emurpm.syncVirtualModules()
     tryAccept(s.name, s.base, s.endA, s.is64)
   end
 
+  tryAcceptSingleSpan(grouped.sdk)
   tryAcceptSingleSpan(grouped.heap)
   tryAcceptSingleSpan(grouped.alias)
 
-  if #toAdd == 0 then return end
+  if #toAdd == 0 then
+    if hadPrev and reinitializeSymbolhandler then
+      pcall(reinitializeSymbolhandler, false)
+    end
+    return
+  end
 
   local ok, sl = pcall(function()
     local list = createSymbolList()
@@ -122,13 +164,19 @@ function emurpm.syncVirtualModules()
   end)
   if ok and sl then
     emurpm.virtualSymList = sl
-    local endSyms = {}
+    local modNames = {}
+    local endSyms  = {}
     for _, item in ipairs(toAdd) do
+      modNames[#modNames + 1] = item.name
       local endName = item.name .. "End"
-      emurpm.regSym(endName, item.base + item.size)
+      emurpm.regSym(endName, item.base + item.size - 1)
       endSyms[#endSyms + 1] = endName
     end
-    emurpm.virtualEndSyms = endSyms
+    emurpm.virtualModNames = modNames
+    emurpm.virtualEndSyms  = endSyms
+    if reinitializeSymbolhandler then
+      pcall(reinitializeSymbolhandler, false)
+    end
   else
     emurpm.log("[EmuRPM] Failed to register virtual modules: " .. tostring(sl))
   end
@@ -318,6 +366,11 @@ function emurpm.refreshCEViews()
     if al and al.rebuildDescriptionCache then
       al.rebuildDescriptionCache()
     end
+    local mf = getMainForm()
+    if mf and mf.Foundlist3 then
+      if mf.Foundlist3.invalidate then mf.Foundlist3.invalidate() end
+      if mf.Foundlist3.repaint then mf.Foundlist3.repaint() end
+    end
     local mv = getMemoryViewForm()
     if mv then
       if mv.HexadecimalView then mv.HexadecimalView.repaint() end
@@ -371,7 +424,7 @@ function emurpm.refreshAdapterNotesForLang()
 end
 
 -- 将 _G["EmuBase1..N"] 等全局变量填充到配置器表单（供自动寻址预览与应用共用）
-function emurpm.populateFormFromGlobals(regionCount, sourceTag)
+function emurpm.populateFormFromGlobals(regionCount, sourceTag, preserveActiveState)
   if not frmEmuMemory then
     emurpm.buildEmuForm()
   end
@@ -383,7 +436,7 @@ function emurpm.populateFormFromGlobals(regionCount, sourceTag)
   local prevPop = emurpm.isPopulatingForm
   emurpm.isPopulatingForm = true
 
-  emurpm.clearAll()
+  emurpm.clearAll(preserveActiveState == true)
   if targetMax > emurpm.DEFAULT_MAX_REGIONS then
     emurpm.setRegionCapacity(targetMax)
   end
@@ -431,7 +484,7 @@ end
 
 -- 兼容旧外部脚本与插件的统一注入入口
 function emurpm.applyGlobals(regionCount, opts)
-  emurpm.populateFormFromGlobals(regionCount, "adapter")
+  emurpm.populateFormFromGlobals(regionCount, "adapter", false)
   emurpm.adapterModuleMeta = (opts and type(opts.moduleMeta) == "table") and opts.moduleMeta or {}
   emurpm.adapterStatusTip = (opts and type(opts.statusTip) == "string") and opts.statusTip or ""
   if opts and opts.preserveUserPtrMode and emurpm.setPtrModeComboSelection then
@@ -456,6 +509,7 @@ function emurpm.syncAdapterRegions(adapter, regionList, scanOpts, previewOnly)
      and emurpm.userPtrMode and emurpm.userPtrMode ~= "auto" then
     preserveUserPtrMode = emurpm.userPtrMode
   end
+  local savedActiveMeta = previewOnly and emurpm.adapterModuleMeta or nil
   emurpm.clearEmuGlobals()
 
   local opts = scanOpts or {}
@@ -505,9 +559,10 @@ function emurpm.syncAdapterRegions(adapter, regionList, scanOpts, previewOnly)
         _G["EmuEnable" .. slot] = effEnable
         if type(r.moduleName) == "string" and r.moduleName ~= "" then
           modMeta[slot] = {
-            name = r.moduleName,
-            cat  = r.moduleCat or "main",
-            is64 = (r.moduleIs64 ~= false)
+            name         = r.moduleName,
+            cat          = r.moduleCat or "main",
+            baseOverride = r.moduleBase,
+            is64         = (r.moduleIs64 ~= false)
           }
         end
       end
@@ -515,8 +570,8 @@ function emurpm.syncAdapterRegions(adapter, regionList, scanOpts, previewOnly)
   end
 
   if previewOnly then
-    emurpm.populateFormFromGlobals(slot, "adapter")
-    emurpm.adapterModuleMeta = modMeta
+    emurpm.populateFormFromGlobals(slot, "adapter", true)
+    emurpm.adapterModuleMeta = (emurpm.isActive and savedActiveMeta) or modMeta
     emurpm.adapterStatusTip = statusTip
     emurpm.adapterNoteSpecs = noteSpecs
     emurpm.adapterSlotKeys = slotKeys

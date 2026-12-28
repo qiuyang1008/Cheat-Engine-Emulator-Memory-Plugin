@@ -5,7 +5,7 @@
 -- ============================================================================
 if not emurpm then return nil end
 
-local VERSION = "3.4.0"
+local VERSION = "3.5.0"
 
 local ctx = emurpm._ctx or {}
 local CA_HIDE = ctx.CA_HIDE or caHide or 1
@@ -157,8 +157,8 @@ function emurpm.syncAllCheckboxStates()
   end
 end
 
-function emurpm.clearSingleRow(i)
-  if emurpm.adapterModuleMeta then emurpm.adapterModuleMeta[i] = nil end
+function emurpm.clearSingleRow(i, preserveMeta)
+  if (not preserveMeta) and emurpm.adapterModuleMeta then emurpm.adapterModuleMeta[i] = nil end
   if not frmEmuMemory or not frmEmuMemory.groups or not frmEmuMemory.groups[i] then return end
   local grp = frmEmuMemory.groups[i]
   local prevPop = emurpm.isPopulatingForm
@@ -291,7 +291,7 @@ function emurpm.ensureGroupRows(targetCount)
   end
 end
 
-function emurpm.setRegionCapacity(newMax, skipRelayout)
+function emurpm.setRegionCapacity(newMax, skipRelayout, preserveMeta)
   local targetMax = math.floor(tonumber(newMax) or emurpm.DEFAULT_MAX_REGIONS)
   if targetMax < emurpm.DEFAULT_MAX_REGIONS then targetMax = emurpm.DEFAULT_MAX_REGIONS end
   if targetMax > emurpm.HARD_MAX_REGIONS then targetMax = emurpm.HARD_MAX_REGIONS end
@@ -300,7 +300,7 @@ function emurpm.setRegionCapacity(newMax, skipRelayout)
     emurpm.ensureGroupRows(targetMax)
     if targetMax < #frmEmuMemory.groups then
       for i = targetMax + 1, #frmEmuMemory.groups do
-        emurpm.clearSingleRow(i)
+        emurpm.clearSingleRow(i, preserveMeta)
       end
     end
   end
@@ -323,12 +323,14 @@ function emurpm.setRegionCapacity(newMax, skipRelayout)
   end
 end
 
--- 清空全部表单输入与预览（不改动插件全局偏好 cbAutoActivate / cbExtAllScan / cbVMod*）
-function emurpm.clearAll()
+-- 清空全部表单输入与预览（preserveActiveState=true 时保留运行中的虚拟模块上下文，不改动全局偏好）
+function emurpm.clearAll(preserveActiveState)
   emurpm.adapterNoteSpecs = {}
-  emurpm.adapterModuleMeta = {}
-  emurpm.activeValidRegions = {}
-  if emurpm.clearVirtualModules then emurpm.clearVirtualModules() end
+  if not preserveActiveState then
+    emurpm.adapterModuleMeta = {}
+    emurpm.activeValidRegions = {}
+    if emurpm.clearVirtualModules then emurpm.clearVirtualModules() end
+  end
   emurpm.adapterStatusTip = ""
   emurpm.forcedPtrMode    = nil
   emurpm.userPtrMode      = "auto"
@@ -342,10 +344,10 @@ function emurpm.clearAll()
   emurpm.isPopulatingForm = true
   local totalPooled = frmEmuMemory.groups and #frmEmuMemory.groups or emurpm.MAX_REGIONS
   for i = 1, totalPooled do
-    emurpm.clearSingleRow(i)
+    emurpm.clearSingleRow(i, preserveActiveState)
   end
   emurpm.scrollOffset = 0
-  emurpm.setRegionCapacity(emurpm.DEFAULT_MAX_REGIONS)
+  emurpm.setRegionCapacity(emurpm.DEFAULT_MAX_REGIONS, false, preserveActiveState)
 
   if frmEmuMemory.cbType3B     then frmEmuMemory.cbType3B.Checked     = false end
   if frmEmuMemory.cbTypeBE2    then frmEmuMemory.cbTypeBE2.Checked    = false end
@@ -661,21 +663,26 @@ function emurpm.buildEmuForm()
 
   local cbVModHeap = createCheckBox(frmEmuMemory)
   cbVModHeap.Caption = "Heap"
-  cbVModHeap.Checked = true
+  cbVModHeap.Checked = false
   frmEmuMemory.cbVModHeap = cbVModHeap
 
   local cbVModAlias = createCheckBox(frmEmuMemory)
   cbVModAlias.Caption = "Alias"
-  cbVModAlias.Checked = true
+  cbVModAlias.Checked = false
   frmEmuMemory.cbVModAlias = cbVModAlias
 
   local cbVModSubSdk = createCheckBox(frmEmuMemory)
   cbVModSubSdk.Caption = "SubSdk"
-  cbVModSubSdk.Checked = true
+  cbVModSubSdk.Checked = false
   frmEmuMemory.cbVModSubSdk = cbVModSubSdk
 
+  local cbVModSdk = createCheckBox(frmEmuMemory)
+  cbVModSdk.Caption = "Sdk"
+  cbVModSdk.Checked = false
+  frmEmuMemory.cbVModSdk = cbVModSdk
+
   local function bindVModToggle(cb, prefKey)
-    cb.OnClick = function()
+    cb.OnChange = function()
       if emurpm.isBuildingForm or emurpm.isPopulatingForm then return end
       emurpm.settings.Value[prefKey] = cb.Checked and "1" or "0"
       if emurpm.isActive and emurpm.syncVirtualModules then
@@ -688,6 +695,7 @@ function emurpm.buildEmuForm()
   bindVModToggle(cbVModHeap,   "vmod_heap")
   bindVModToggle(cbVModAlias,  "vmod_alias")
   bindVModToggle(cbVModSubSdk, "vmod_subsdk")
+  bindVModToggle(cbVModSdk,    "vmod_sdk")
 
   local lblPtrMode = createLabel(frmEmuMemory)
   lblPtrMode.Caption = emurpm.T("lbl_ptr_mode")
@@ -865,7 +873,7 @@ function emurpm.buildEmuForm()
     btnSave.Left    = btnApply.Left - btnGap - btnSaveW
     btnSave.Top     = btnTop
 
-    -- 底部第 2 区域：流式排布 [32位指针模式下拉框]、[禁用快速扫描]、[附加自动应用]
+    -- 底部第 2 区域：流式排布 [32位指针模式下拉框]、[禁用快速扫描]、[All扩展]、[附加自动应用]
     local rightEdge = W - pad
     local rowVGap   = math.floor(4 * dpiScale)
     local optGapX   = math.floor(20 * dpiScale)
@@ -908,7 +916,8 @@ function emurpm.buildEmuForm()
         { ctrl = cbVModMain,   fallbackW = math.floor(56 * dpiScale) },
         { ctrl = cbVModHeap,   fallbackW = math.floor(56 * dpiScale) },
         { ctrl = cbVModAlias,  fallbackW = math.floor(56 * dpiScale) },
-        { ctrl = cbVModSubSdk, fallbackW = math.floor(68 * dpiScale) }
+        { ctrl = cbVModSubSdk, fallbackW = math.floor(68 * dpiScale) },
+        { ctrl = cbVModSdk,    fallbackW = math.floor(48 * dpiScale) }
       }
       local vmodLines = { {} }
       local vxX = vmodStartX
@@ -942,6 +951,7 @@ function emurpm.buildEmuForm()
       cbVModHeap.Visible   = false
       cbVModAlias.Visible  = false
       cbVModSubSdk.Visible = false
+      cbVModSdk.Visible    = false
       optStartTop = btnTop - math.floor(6 * dpiScale) - optTotalH
     end
     frmEmuMemory._vmodBarShown = showVMod
@@ -1310,6 +1320,9 @@ function emurpm.saveGlobalPrefs()
   if frmEmuMemory and frmEmuMemory.cbVModSubSdk then
     emurpm.settings.Value["vmod_subsdk"] = frmEmuMemory.cbVModSubSdk.Checked and "1" or "0"
   end
+  if frmEmuMemory and frmEmuMemory.cbVModSdk then
+    emurpm.settings.Value["vmod_sdk"] = frmEmuMemory.cbVModSdk.Checked and "1" or "0"
+  end
   emurpm.settings.Value["language"] = tostring(emurpm.langSetting or "auto")
   emurpm.saveWindowSize()
 end
@@ -1328,15 +1341,16 @@ function emurpm.loadGlobalPrefs()
     if frmEmuMemory.cbExtAllScan then
       frmEmuMemory.cbExtAllScan.Checked = (emurpm.settings.Value["ext_all_scan"] == "1")
     end
-    local function readDefaultOn(key)
+    local function readDefaultOn(key, defaultOn)
       local v = emurpm.settings.Value[key]
-      if v == nil or v == "" then return true end
+      if v == nil or v == "" then return defaultOn end
       return v ~= "0"
     end
-    if frmEmuMemory.cbVModMain   then frmEmuMemory.cbVModMain.Checked   = readDefaultOn("vmod_main")   end
-    if frmEmuMemory.cbVModHeap   then frmEmuMemory.cbVModHeap.Checked   = readDefaultOn("vmod_heap")   end
-    if frmEmuMemory.cbVModAlias  then frmEmuMemory.cbVModAlias.Checked  = readDefaultOn("vmod_alias")  end
-    if frmEmuMemory.cbVModSubSdk then frmEmuMemory.cbVModSubSdk.Checked = readDefaultOn("vmod_subsdk") end
+    if frmEmuMemory.cbVModMain   then frmEmuMemory.cbVModMain.Checked   = readDefaultOn("vmod_main", true)   end
+    if frmEmuMemory.cbVModHeap   then frmEmuMemory.cbVModHeap.Checked   = readDefaultOn("vmod_heap", false)  end
+    if frmEmuMemory.cbVModAlias  then frmEmuMemory.cbVModAlias.Checked  = readDefaultOn("vmod_alias", false) end
+    if frmEmuMemory.cbVModSubSdk then frmEmuMemory.cbVModSubSdk.Checked = readDefaultOn("vmod_subsdk", false) end
+    if frmEmuMemory.cbVModSdk    then frmEmuMemory.cbVModSdk.Checked    = readDefaultOn("vmod_sdk", false)    end
     emurpm.isBuildingForm = prevBuild
   end
   emurpm.applySavedWindowSize()

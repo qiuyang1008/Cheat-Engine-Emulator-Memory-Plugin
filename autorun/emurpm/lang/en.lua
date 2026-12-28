@@ -4,7 +4,7 @@
 return {
   code        = "en",
   name        = "English",
-  version     = "2.4.0",
+  version     = "2.5.0",
   winLangIds  = { 0x09 }, -- LANG_ENGLISH
   ceFolderPat = { "en_", "en-", "english" },
   strings     = {
@@ -141,6 +141,7 @@ return {
     note_ns_heap_n            = "Switch Heap %d (%s)",
     note_ns_alias_n           = "Switch Alias %d (%s)",
     note_ns_subsdk_n          = "Switch SubSdk %d (%s)",
+    note_ns_sdk               = "Switch SDK (NsSdk)",
     ns_engine_other           = "Other",
     ns_gap_custom_mb          = "%sMB (Custom)",
     ns_gap_custom_kb          = "%sKB (Custom)",

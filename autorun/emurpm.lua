@@ -12,12 +12,21 @@
 
 emurpm = emurpm or {}
 if emurpm.virtualSymList then
-  pcall(function()
-    emurpm.virtualSymList.unregister()
-    emurpm.virtualSymList.destroy()
-  end)
+  local sl = emurpm.virtualSymList
   emurpm.virtualSymList = nil
+  if type(emurpm.virtualModNames) == "table" then
+    for _, mName in ipairs(emurpm.virtualModNames) do
+      pcall(function()
+        if sl.deleteModule then sl.deleteModule(mName) end
+      end)
+    end
+  end
+  pcall(function() if sl.clear then sl.clear() end end)
+  pcall(function() if sl.unregister then sl.unregister() end end)
+  pcall(function() if sl.destroy then sl.destroy() end end)
+  if reinitializeSymbolhandler then pcall(reinitializeSymbolhandler, false) end
 end
+emurpm.virtualModNames = {}
 if type(emurpm.virtualEndSyms) == "table" then
   for _, symName in ipairs(emurpm.virtualEndSyms) do
     pcall(unregisterSymbol, symName)
@@ -27,7 +36,7 @@ local prevActiveAdapter = emurpm.activeAdapter
 if prevActiveAdapter and prevActiveAdapter.stop then
   pcall(prevActiveAdapter.stop)
 end
-emurpm.VERSION = "3.4.0"
+emurpm.VERSION = "3.5.0"
 emurpm.META = {
   author = "Riki",
   github = "https://github.com/qiuyang1008/Cheat-Engine-Emulator-Memory-Plugin",
@@ -71,6 +80,7 @@ emurpm.formTextDirty          = false
 emurpm.adapterEnableOverrides = {}
 emurpm.adapterSlotKeys        = {}
 emurpm.virtualSymList         = nil
+emurpm.virtualModNames        = {}
 emurpm.virtualEndSyms         = {}
 emurpm.adapterModuleMeta      = {}
 emurpm.activeValidRegions     = {}
