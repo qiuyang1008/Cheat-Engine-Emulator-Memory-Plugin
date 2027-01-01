@@ -14,7 +14,7 @@
 </h3>
 
 <p align="center">
-  <a href="https://github.com/qiuyang1008/Cheat-Engine-Emulator-Memory-Plugin/releases/latest"><img src="https://img.shields.io/github/v/release/qiuyang1008/Cheat-Engine-Emulator-Memory-Plugin?display_name=tag&sort=semver&color=FFB003" alt="Latest release"></a>
+  <a href="https://github.com/qiuyang1008/Cheat-Engine-Emulator-Memory-Plugin/releases/latest"><img src="https://img.shields.io/github/v/release/qiuyang1008/Cheat-Engine-Emulator-Memory-Plugin?display_name=tag&sort=semver&color=ea7233" alt="Latest release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-blue" alt="GPL-3.0 License"></a>
   <img src="https://img.shields.io/badge/platform-Cheat%20Engine%20%7C%20Windows-5b6ee1" alt="Cheat Engine on Windows">
   <img src="https://img.shields.io/badge/emulators-Switch%20%C2%B7%203DS%20%C2%B7%20NDS%20%C2%B7%20PSP%20%C2%B7%20SNES%20%C2%B7%20NES-7c3aed" alt="Switch, 3DS, NDS, PSP, SNES and NES emulators">
@@ -165,3 +165,7 @@ The core API-hooking foundation (`ReadProcessMemory`, `WriteProcessMemory`, `Vir
 ## 📄 License
 
 Licensed under **GNU General Public License v3.0 (GPL-3.0)**. Author: **Riki**.
+
+<p align="center">
+  <img src="assets/banner.svg" alt="EmuRPM banner" width="100%">
+</p>

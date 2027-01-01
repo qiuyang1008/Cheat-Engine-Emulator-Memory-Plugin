@@ -14,7 +14,7 @@
 </h3>
 
 <p align="center">
-  <a href="https://github.com/qiuyang1008/Cheat-Engine-Emulator-Memory-Plugin/releases/latest"><img src="https://img.shields.io/github/v/release/qiuyang1008/Cheat-Engine-Emulator-Memory-Plugin?display_name=tag&sort=semver&color=FFB003" alt="最新版本"></a>
+  <a href="https://github.com/qiuyang1008/Cheat-Engine-Emulator-Memory-Plugin/releases/latest"><img src="https://img.shields.io/github/v/release/qiuyang1008/Cheat-Engine-Emulator-Memory-Plugin?display_name=tag&sort=semver&color=ea7233" alt="最新版本"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-blue" alt="GPL-3.0 许可证"></a>
   <img src="https://img.shields.io/badge/platform-Cheat%20Engine%20%7C%20Windows-5b6ee1" alt="Cheat Engine · Windows">
   <img src="https://img.shields.io/badge/emulators-Switch%20%C2%B7%203DS%20%C2%B7%20NDS%20%C2%B7%20PSP%20%C2%B7%20SNES%20%C2%B7%20NES-7c3aed" alt="支持 Switch、3DS、NDS、PSP、SNES 和 NES 模拟器">
@@ -165,3 +165,7 @@ Cheat Engine/autorun/
 ## 📄 开源协议
 
 本项目基于 **GNU General Public License v3.0（GPL-3.0）** 开源。作者：**Riki**。
+
+<p align="center">
+  <img src="assets/banner.svg" alt="EmuRPM 横幅" width="100%">
+</p>
