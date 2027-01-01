@@ -5,7 +5,7 @@
 -- ============================================================================
 if not emurpm then return nil end
 
-local VERSION = "3.3.0"
+local VERSION = "3.4.0"
 
 -- ==================== 1. 公共底层工具库与线程旁路 ====================
 function emurpm.isValidPtr(addr, is64)
@@ -114,6 +114,52 @@ if getAddressSafe("EmuRPM", true) or getAddressSafe("EmuHookMem", true) then
   end
 end
 
+local is64Bit = targetIs64Bit()
+local function resolveOriginalApiAddresses()
+  return windows_ReadProcessMemory or getAddressSafe("kernel32.ReadProcessMemory", true),
+         windows_WriteProcessMemory or getAddressSafe("kernel32.WriteProcessMemory", true),
+         windows_VirtualQueryEx or getAddressSafe("kernel32.VirtualQueryEx", true),
+         getAddressSafe("kernel32.VirtualProtectEx", true)
+end
+
+local pOrigRPM, pOrigWPM, pOrigVQE, pOrigVPX = resolveOriginalApiAddresses()
+if pOrigRPM == nil or pOrigWPM == nil or pOrigVQE == nil or pOrigVPX == nil then
+  if reinitializeSelfSymbolhandler then
+    pcall(reinitializeSelfSymbolhandler, true)
+  end
+  pOrigRPM, pOrigWPM, pOrigVQE, pOrigVPX = resolveOriginalApiAddresses()
+  if pOrigVPX == nil then
+    pOrigVPX = getAddressSafe("kernelbase.VirtualProtectEx", true)
+  end
+  if emurpm.mainTid == nil then
+    emurpm.mainTid = getCurrentThreadIdSafe()
+  end
+end
+
+local missingApis = {}
+if type(pOrigRPM) ~= "number" or pOrigRPM <= 0 then
+  missingApis[#missingApis + 1] = "kernel32.ReadProcessMemory"
+end
+if type(pOrigWPM) ~= "number" or pOrigWPM <= 0 then
+  missingApis[#missingApis + 1] = "kernel32.WriteProcessMemory"
+end
+if type(pOrigVQE) ~= "number" or pOrigVQE <= 0 then
+  missingApis[#missingApis + 1] = "kernel32.VirtualQueryEx"
+end
+if is64Bit and (type(pOrigVPX) ~= "number" or pOrigVPX <= 0) then
+  missingApis[#missingApis + 1] = "kernel32.VirtualProtectEx"
+end
+if #missingApis > 0 then
+  error("[EmuRPM] Unable to resolve native API address(es): " .. table.concat(missingApis, ", "))
+end
+
+local originalApiSlotsAsm = table.concat({
+  string.format("  EmuOrigRPM:\n  dq %X\n", pOrigRPM),
+  string.format("  EmuOrigWPM:\n  dq %X\n", pOrigWPM),
+  string.format("  EmuOrigVQE:\n  dq %X\n", pOrigVQE),
+  string.format("  EmuOrigVPX:\n  dq %X\n", pOrigVPX or 0)
+})
+
 local extraSlotsAsm = string.rep("  dq 0,0,0,0\n", emurpm.HARD_MAX_REGIONS - 1)
 local hookMemSize = math.max(8192, emurpm.HARD_MAX_REGIONS * 0x20 + 0x1000)
 
@@ -130,6 +176,10 @@ local aaOk, aaErr = autoAssemble([[
   label(EmuRPM)
   label(EmuWPM)
   label(EmuVQE)
+  label(EmuOrigRPM)
+  label(EmuOrigWPM)
+  label(EmuOrigVQE)
+  label(EmuOrigVPX)
   label(rpm_loop)
   label(rpm_next)
   label(rpm_hit)
@@ -215,6 +265,7 @@ local aaOk, aaErr = autoAssemble([[
   // EmuWpmRestoreFailCount: 64位只读页写穿后 VirtualProtectEx 保护恢复失败的原子诊断计数
   EmuWpmRestoreFailCount:
   dd 0
+]] .. originalApiSlotsAsm .. [[
 
   // ==================== ReadProcessMemory Hook ====================
   EmuRPM:
@@ -257,7 +308,7 @@ local aaOk, aaErr = autoAssemble([[
   pop rdi
   pop rsi
   rpm_native:
-  jmp kernel32.ReadProcessMemory
+  jmp qword ptr [EmuOrigRPM]
 
   // 区域尾 4 字节 32 位指针特例，以及 >8 字节大块读取 (Memory Viewer / HexView) 安全截断部分读取：
   rpm_chk_tail_ptr32:
@@ -279,7 +330,7 @@ local aaOk, aaErr = autoAssemble([[
   mov r9,4
   mov rax,[rsp+70]
   mov [rsp+20],rax
-  call kernel32.ReadProcessMemory
+  call qword ptr [EmuOrigRPM]
   test eax,eax
   jz rpm_ptr32_exit
   mov r10d,1
@@ -314,7 +365,7 @@ local aaOk, aaErr = autoAssemble([[
   mov rbx,r8
   mov rax,[rsp+70]
   mov [rsp+20],rax
-  call kernel32.ReadProcessMemory
+  call qword ptr [EmuOrigRPM]
   test eax,eax
   jz rpm_ptr32_exit
   xor r10d,r10d
@@ -461,7 +512,7 @@ local aaOk, aaErr = autoAssemble([[
   pop edi
   pop esi
   rpm_native:
-  jmp kernel32.ReadProcessMemory
+  jmp dword ptr [EmuOrigRPM]
 
   rpm_chk_partial:
   cmp dword ptr [esp+1C],8
@@ -528,7 +579,7 @@ local aaOk, aaErr = autoAssemble([[
   pop rdi
   pop rsi
   wpm_native:
-  jmp kernel32.WriteProcessMemory
+  jmp qword ptr [EmuOrigWPM]
 
   wpm_oob:
   mov rax,[rsp+38]
@@ -558,7 +609,7 @@ local aaOk, aaErr = autoAssemble([[
   mov rbx,[rsp+D0]
 
   mov [rsp+20],rbx
-  call kernel32.WriteProcessMemory
+  call qword ptr [EmuOrigWPM]
   test eax,eax
   jnz wpm_exit
 
@@ -569,7 +620,7 @@ local aaOk, aaErr = autoAssemble([[
   mov rdx,r13
   lea r8,[rsp+30]
   mov r9,#48
-  call kernel32.VirtualQueryEx
+  call qword ptr [EmuOrigVQE]
   test rax,rax
   jz wpm_ret_zero
 
@@ -605,7 +656,7 @@ local aaOk, aaErr = autoAssemble([[
   mov r9d,[rsp+68]
   lea rax,[rsp+28]
   mov [rsp+20],rax
-  call kernel32.VirtualProtectEx
+  call qword ptr [EmuOrigVPX]
   test eax,eax
   jnz wpm_do_retry
 
@@ -619,7 +670,7 @@ local aaOk, aaErr = autoAssemble([[
   mov r9d,40
   lea rax,[rsp+28]
   mov [rsp+20],rax
-  call kernel32.VirtualProtectEx
+  call qword ptr [EmuOrigVPX]
   test eax,eax
   jz wpm_ret_zero
 
@@ -629,7 +680,7 @@ local aaOk, aaErr = autoAssemble([[
   mov r8,r14
   mov r9,r15
   mov [rsp+20],rbx
-  call kernel32.WriteProcessMemory
+  call qword ptr [EmuOrigWPM]
   mov [rsp+60],rax
 
   // 还原前复查保护属性：若该页仍为我们刚设置的临时保护才还原，防止覆盖模拟器并发改写的新状态
@@ -637,7 +688,7 @@ local aaOk, aaErr = autoAssemble([[
   mov rdx,r13
   lea r8,[rsp+30]
   mov r9,#48
-  call kernel32.VirtualQueryEx
+  call qword ptr [EmuOrigVQE]
   test rax,rax
   jz wpm_restore_fail
   cmp dword ptr [rsp+50],1000
@@ -653,7 +704,7 @@ local aaOk, aaErr = autoAssemble([[
   mov r9d,[rsp+28]
   lea rax,[rsp+2C]
   mov [rsp+20],rax
-  call kernel32.VirtualProtectEx
+  call qword ptr [EmuOrigVPX]
   test eax,eax
   jnz wpm_restore_done
 
@@ -722,7 +773,7 @@ local aaOk, aaErr = autoAssemble([[
   pop edi
   pop esi
   wpm_native:
-  jmp kernel32.WriteProcessMemory
+  jmp dword ptr [EmuOrigWPM]
 
   wpm_oob:
   mov eax,[esp+20]
@@ -837,7 +888,7 @@ local aaOk, aaErr = autoAssemble([[
   cmp rdx,rax
   jae vqe_fail_pop
 
-  call kernel32.VirtualQueryEx
+  call qword ptr [EmuOrigVQE]
   test rax,rax
   jz vqe_fail_pop
 
@@ -910,7 +961,7 @@ local aaOk, aaErr = autoAssemble([[
   xor rax,rax
   ret
   vqe_native:
-  jmp kernel32.VirtualQueryEx
+  jmp qword ptr [EmuOrigVQE]
   [/64-bit]
 
   [32-bit]
@@ -1016,7 +1067,7 @@ local aaOk, aaErr = autoAssemble([[
   push edi
   push edx
   push [ebp+08]
-  call kernel32.VirtualQueryEx
+  call dword ptr [EmuOrigVQE]
   test eax,eax
   jz vqe_fail_pop
 
@@ -1089,7 +1140,7 @@ local aaOk, aaErr = autoAssemble([[
   pop ebp
   ret 10
   vqe_native:
-  jmp kernel32.VirtualQueryEx
+  jmp dword ptr [EmuOrigVQE]
   [/32-bit]
 ]], true)
 
