@@ -1,0 +1,90 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <radialGradient id="v3_bg" cx="50%" cy="30%" r="74%">
+      <stop offset="0%" stop-color="#1E2538"/>
+      <stop offset="58%" stop-color="#101420"/>
+      <stop offset="100%" stop-color="#080A12"/>
+    </radialGradient>
+    <linearGradient id="v3_rim" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#7DD3FC" stop-opacity="0.32"/>
+      <stop offset="50%" stop-color="#FFFFFF" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#FBBF24" stop-opacity="0.36"/>
+    </linearGradient>
+    <!-- 缎面暗黑手柄本体 -->
+    <linearGradient id="v3_pad_fill" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#27324A"/>
+      <stop offset="55%" stop-color="#171F33"/>
+      <stop offset="100%" stop-color="#0E1422"/>
+    </linearGradient>
+    <!-- 蓝金过渡高光轮廓 -->
+    <linearGradient id="v3_pad_stroke" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.72"/>
+      <stop offset="50%" stop-color="#94A3B8" stop-opacity="0.25"/>
+      <stop offset="100%" stop-color="#FBBF24" stop-opacity="0.82"/>
+    </linearGradient>
+    <!-- 冰蓝十字键与副按键 -->
+    <linearGradient id="v3_cool" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#BAE6FD"/>
+      <stop offset="55%" stop-color="#38BDF8"/>
+      <stop offset="100%" stop-color="#6366F1"/>
+    </linearGradient>
+    <!-- 璀璨流金星芒 -->
+    <linearGradient id="v3_spark" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFFBEB"/>
+      <stop offset="40%" stop-color="#FDE047"/>
+      <stop offset="100%" stop-color="#F59E0B"/>
+    </linearGradient>
+    <radialGradient id="v3_glow_gold" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#FBBF24" stop-opacity="0.45"/>
+      <stop offset="55%" stop-color="#F59E0B" stop-opacity="0.14"/>
+      <stop offset="100%" stop-color="#F59E0B" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="v3_glow_blue" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#38BDF8" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="v3_bloom" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="7" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+    <filter id="v3_shadow" x="-15%" y="-15%" width="130%" height="135%">
+      <feDropShadow dx="0" dy="16" stdDeviation="16" flood-color="#000000" flood-opacity="0.6"/>
+    </filter>
+  </defs>
+
+  <!-- 圆角背景底板 -->
+  <rect x="16" y="16" width="480" height="480" rx="112" fill="url(#v3_bg)"/>
+  <rect x="17" y="17" width="478" height="478" rx="111" fill="none" stroke="url(#v3_rim)" stroke-width="2"/>
+
+  <!-- 氛围环境光 -->
+  <circle cx="168" cy="242" r="135" fill="url(#v3_glow_blue)"/>
+  <circle cx="344" cy="208" r="145" fill="url(#v3_glow_gold)"/>
+
+  <!-- 极简现代手柄几何轮廓 -->
+  <path d="M 256 154 L 334 154 C 394 154, 428 196, 434 268 C 438 320, 412 362, 372 362 C 340 362, 318 322, 290 314 C 278 310, 234 310, 222 314 C 194 322, 172 362, 140 362 C 100 362, 74 320, 78 268 C 84 196, 118 154, 178 154 Z"
+        fill="url(#v3_pad_fill)" stroke="url(#v3_pad_stroke)" stroke-width="4"
+        filter="url(#v3_shadow)"/>
+
+  <!-- 左侧：冷峻冰蓝十字键 -->
+  <path d="M 161 194 L 175 194 Q 182 194 182 201 L 182 219 Q 182 224 187 224 L 205 224 Q 212 224 212 231 L 212 245 Q 212 252 205 252 L 187 252 Q 182 252 182 257 L 182 275 Q 182 282 175 282 L 161 282 Q 154 282 154 275 L 154 257 Q 154 252 149 252 L 131 252 Q 124 252 124 245 L 124 231 Q 124 224 131 224 L 149 224 Q 154 224 154 219 L 154 201 Q 154 194 161 194 Z"
+        fill="url(#v3_cool)"/>
+
+  <!-- 中部极简功能微胶囊 -->
+  <rect x="234" y="246" width="16" height="6" rx="3" fill="#94A3B8" opacity="0.32"/>
+  <rect x="262" y="246" width="16" height="6" rx="3" fill="#94A3B8" opacity="0.32"/>
+
+  <!-- 右侧：3 颗内敛副键 + 1 颗璀璨流金星芒（点睛修改核心） -->
+  <circle cx="308" cy="240" r="13" fill="url(#v3_cool)" opacity="0.72"/>
+  <circle cx="380" cy="240" r="13" fill="url(#v3_cool)" opacity="0.72"/>
+  <circle cx="344" cy="276" r="13" fill="url(#v3_cool)" opacity="0.72"/>
+
+  <!-- 流金四芒星（修改 / 金手指核心） -->
+  <g filter="url(#v3_bloom)">
+    <path d="M 344 170 Q 350 196 376 202 Q 350 208 344 234 Q 338 208 312 202 Q 338 196 344 170 Z"
+          fill="url(#v3_spark)"/>
+    <circle cx="344" cy="202" r="4.5" fill="#FFFFFF"/>
+  </g>
+</svg>

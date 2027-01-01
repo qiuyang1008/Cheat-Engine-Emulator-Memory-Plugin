@@ -1,8 +1,34 @@
-# Cheat-Engine-Emulator-Memory-Plugin (EmuRPM)
+<p align="center">
+  <a href="README.md">English</a> · <strong>简体中文</strong>
+</p>
 
-[English](./README.md) | **简体中文**
+<p align="center">
+  <img src="assets/icon.svg" width="112" height="112" alt="EmuRPM 图标">
+</p>
 
-**动态模拟器内存识别 · 游戏机原生地址映射 · 自定义客户机/宿主机内存映射**
+<h1 id="emurpm-模拟器内存映射插件" align="center">EmuRPM · 模拟器内存映射插件</h1>
+
+<h3 align="center">
+  让模拟器游戏修改比 PC 游戏还简单，<br>
+  全自动内存寻址，零门槛秒上手。
+</h3>
+
+<p align="center">
+  <a href="https://github.com/qiuyang1008/Cheat-Engine-Emulator-Memory-Plugin/releases/latest"><img src="https://img.shields.io/github/v/release/qiuyang1008/Cheat-Engine-Emulator-Memory-Plugin?display_name=tag&sort=semver" alt="最新版本"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-blue" alt="GPL-3.0 许可证"></a>
+  <img src="https://img.shields.io/badge/platform-Cheat%20Engine%20%7C%20Windows-5b6ee1" alt="Cheat Engine · Windows">
+  <img src="https://img.shields.io/badge/emulators-Switch%20%C2%B7%203DS%20%C2%B7%20NDS%20%C2%B7%20PSP%20%C2%B7%20SNES-7c3aed" alt="支持 Switch、3DS、NDS、PSP 和 SNES 模拟器">
+  <img src="https://img.shields.io/badge/Lua-CE%20autorun-FFB003" alt="Lua · Cheat Engine autorun">
+</p>
+
+<p align="center">
+  <a href="https://github.com/qiuyang1008/Cheat-Engine-Emulator-Memory-Plugin/wiki">使用文档</a> ·
+  <a href="https://github.com/qiuyang1008/Cheat-Engine-Emulator-Memory-Plugin/releases/latest">下载</a> ·
+  <a href="#-核心功能">核心功能</a> ·
+  <a href="#-已支持模拟器">已支持模拟器</a> ·
+  <a href="#-安装步骤">安装步骤</a> ·
+  <a href="#-快速开始">快速开始</a>
+</p>
 
 EmuRPM 是一套面向 **Cheat Engine (CE)** 的 `autorun` 插件，用于自动识别受支持的模拟器进程、解析游戏内存区域，并按对应游戏机的原生虚拟地址布局映射到 CE。
 

@@ -1,0 +1,212 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 360" width="1200" height="360">
+  <defs>
+    <!-- 整体圆角裁剪 -->
+    <clipPath id="bn_clip">
+      <rect x="0" y="0" width="1200" height="360" rx="28"/>
+    </clipPath>
+
+    <!-- 背景深空暗底 -->
+    <radialGradient id="bn_bg" cx="24%" cy="35%" r="85%">
+      <stop offset="0%" stop-color="#1A2236"/>
+      <stop offset="52%" stop-color="#0E121E"/>
+      <stop offset="100%" stop-color="#070910"/>
+    </radialGradient>
+
+    <!-- 细微科技点阵底纹 -->
+    <pattern id="bn_dots" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1" fill="#94A3B8" opacity="0.16"/>
+    </pattern>
+
+    <!-- 外框蓝金微光描边 -->
+    <linearGradient id="bn_border" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.42"/>
+      <stop offset="50%" stop-color="#FFFFFF" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#FBBF24" stop-opacity="0.42"/>
+    </linearGradient>
+
+    <!-- 氛围光晕 -->
+    <radialGradient id="bn_orb_blue" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.20"/>
+      <stop offset="100%" stop-color="#38BDF8" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="bn_orb_gold" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#F59E0B" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#F59E0B" stop-opacity="0"/>
+    </radialGradient>
+
+    <!-- 标题渐变：银白 + 流金 -->
+    <linearGradient id="bn_title_white" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#CBD5E1"/>
+    </linearGradient>
+    <linearGradient id="bn_title_gold" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFFBEB"/>
+      <stop offset="38%" stop-color="#FDE047"/>
+      <stop offset="100%" stop-color="#F59E0B"/>
+    </linearGradient>
+
+    <!-- Icon 内部渐变与滤镜（与定稿黑色流金手柄一致） -->
+    <radialGradient id="bi_bg" cx="50%" cy="30%" r="74%">
+      <stop offset="0%" stop-color="#222B42"/>
+      <stop offset="58%" stop-color="#111624"/>
+      <stop offset="100%" stop-color="#080B13"/>
+    </radialGradient>
+    <linearGradient id="bi_rim" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#7DD3FC" stop-opacity="0.45"/>
+      <stop offset="50%" stop-color="#FFFFFF" stop-opacity="0.10"/>
+      <stop offset="100%" stop-color="#FBBF24" stop-opacity="0.48"/>
+    </linearGradient>
+    <linearGradient id="bi_pad_fill" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#2B3752"/>
+      <stop offset="55%" stop-color="#182136"/>
+      <stop offset="100%" stop-color="#0F1524"/>
+    </linearGradient>
+    <linearGradient id="bi_pad_stroke" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.78"/>
+      <stop offset="50%" stop-color="#94A3B8" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#FBBF24" stop-opacity="0.88"/>
+    </linearGradient>
+    <linearGradient id="bi_cool" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#BAE6FD"/>
+      <stop offset="55%" stop-color="#38BDF8"/>
+      <stop offset="100%" stop-color="#6366F1"/>
+    </linearGradient>
+    <linearGradient id="bi_spark" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFFBEB"/>
+      <stop offset="40%" stop-color="#FDE047"/>
+      <stop offset="100%" stop-color="#F59E0B"/>
+    </linearGradient>
+    <radialGradient id="bi_glow_gold" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#FBBF24" stop-opacity="0.46"/>
+      <stop offset="55%" stop-color="#F59E0B" stop-opacity="0.15"/>
+      <stop offset="100%" stop-color="#F59E0B" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="bi_glow_blue" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.24"/>
+      <stop offset="100%" stop-color="#38BDF8" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="bi_bloom" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="7" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+    <filter id="bi_shadow" x="-15%" y="-15%" width="130%" height="135%">
+      <feDropShadow dx="0" dy="14" stdDeviation="16" flood-color="#000000" flood-opacity="0.62"/>
+    </filter>
+    <filter id="bn_card_shadow" x="-20%" y="-20%" width="140%" height="145%">
+      <feDropShadow dx="0" dy="12" stdDeviation="18" flood-color="#000000" flood-opacity="0.65"/>
+    </filter>
+  </defs>
+
+  <!-- 1. 背景层 -->
+  <g clip-path="url(#bn_clip)">
+    <rect x="0" y="0" width="1200" height="360" fill="url(#bn_bg)"/>
+    <rect x="0" y="0" width="1200" height="360" fill="url(#bn_dots)"/>
+
+    <!-- 柔和环境光斑 -->
+    <circle cx="200" cy="180" r="240" fill="url(#bn_orb_blue)"/>
+    <circle cx="960" cy="95" r="280" fill="url(#bn_orb_gold)"/>
+
+    <!-- 右上极简星芒呼应装饰 -->
+    <path d="M 1112 52 Q 1115 66 1129 69 Q 1115 72 1112 86 Q 1109 72 1095 69 Q 1109 66 1112 52 Z"
+          fill="url(#bi_spark)" opacity="0.58"/>
+    <path d="M 1072 94 Q 1073.5 101 1080 102.5 Q 1073.5 104 1072 111 Q 1070.5 104 1064 102.5 Q 1070.5 101 1072 94 Z"
+          fill="#7DD3FC" opacity="0.38"/>
+  </g>
+
+  <!-- 精致玻璃外边框 -->
+  <rect x="1" y="1" width="1198" height="358" rx="27" fill="none" stroke="url(#bn_border)" stroke-width="2"/>
+
+  <!-- 2. 左侧核心 Icon（黑色流金星芒手柄，对齐 y=64..296） -->
+  <g filter="url(#bn_card_shadow)">
+    <g transform="translate(68, 56) scale(0.483333)">
+      <rect x="16" y="16" width="480" height="480" rx="112" fill="url(#bi_bg)"/>
+      <rect x="17" y="17" width="478" height="478" rx="111" fill="none" stroke="url(#bi_rim)" stroke-width="2.5"/>
+      <circle cx="168" cy="242" r="135" fill="url(#bi_glow_blue)"/>
+      <circle cx="344" cy="208" r="145" fill="url(#bi_glow_gold)"/>
+      <path d="M 256 154 L 334 154 C 394 154, 428 196, 434 268 C 438 320, 412 362, 372 362 C 340 362, 318 322, 290 314 C 278 310, 234 310, 222 314 C 194 322, 172 362, 140 362 C 100 362, 74 320, 78 268 C 84 196, 118 154, 178 154 Z"
+            fill="url(#bi_pad_fill)" stroke="url(#bi_pad_stroke)" stroke-width="4" filter="url(#bi_shadow)"/>
+      <path d="M 161 194 L 175 194 Q 182 194 182 201 L 182 219 Q 182 224 187 224 L 205 224 Q 212 224 212 231 L 212 245 Q 212 252 205 252 L 187 252 Q 182 252 182 257 L 182 275 Q 182 282 175 282 L 161 282 Q 154 282 154 275 L 154 257 Q 154 252 149 252 L 131 252 Q 124 252 124 245 L 124 231 Q 124 224 131 224 L 149 224 Q 154 224 154 219 L 154 201 Q 154 194 161 194 Z"
+            fill="url(#bi_cool)"/>
+      <rect x="234" y="246" width="16" height="6" rx="3" fill="#94A3B8" opacity="0.34"/>
+      <rect x="262" y="246" width="16" height="6" rx="3" fill="#94A3B8" opacity="0.34"/>
+      <circle cx="308" cy="240" r="13" fill="url(#bi_cool)" opacity="0.74"/>
+      <circle cx="380" cy="240" r="13" fill="url(#bi_cool)" opacity="0.74"/>
+      <circle cx="344" cy="276" r="13" fill="url(#bi_cool)" opacity="0.74"/>
+      <g filter="url(#bi_bloom)">
+        <path d="M 344 170 Q 350 196 376 202 Q 350 208 344 234 Q 338 208 312 202 Q 338 196 344 170 Z"
+              fill="url(#bi_spark)"/>
+        <circle cx="344" cy="202" r="4.5" fill="#FFFFFF"/>
+      </g>
+    </g>
+  </g>
+
+  <!-- 3. 右侧排版内容区 -->
+  <!-- 顶部身份标签胶囊 -->
+  <g>
+    <rect x="358" y="68" width="374" height="28" rx="14" fill="#F59E0B" fill-opacity="0.10" stroke="#F59E0B" stroke-opacity="0.34" stroke-width="1.2"/>
+    <circle cx="376" cy="82" r="3.5" fill="#FBBF24"/>
+    <text x="389" y="86.5" fill="#FDE68A" font-size="11.5" font-weight="600" letter-spacing="1.5"
+          font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace">
+      CHEAT ENGINE · EMULATOR MEMORY ENGINE
+    </text>
+  </g>
+
+  <!-- 项目主标题（改这里可替换成你的 GitHub 项目名称） -->
+  <text x="355" y="176" font-size="68" font-weight="800" letter-spacing="-1.2"
+        font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
+    <tspan fill="url(#bn_title_white)">Emu</tspan><tspan fill="url(#bn_title_gold)">RPM</tspan>
+  </text>
+
+  <!-- 国际通用精简副标 -->
+  <text x="358" y="224" fill="#CBD5E1" font-size="18.5" font-weight="500" letter-spacing="0.2"
+        font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
+    Make cheating in emulators easier than PC games — zero-config &amp; beginner-friendly.
+  </text>
+
+  <!-- 底部多平台支持徽章栏（Nintendo + PlayStation + 持续扩展） -->
+  <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12.5" font-weight="600">
+    <!-- Switch -->
+    <rect x="358" y="264" width="68" height="30" rx="8" fill="#1E293B" fill-opacity="0.72" stroke="#38BDF8" stroke-opacity="0.28" stroke-width="1.2"/>
+    <text x="392" y="283.5" fill="#E0F2FE" text-anchor="middle">Switch</text>
+
+    <!-- 3DS -->
+    <rect x="435" y="264" width="52" height="30" rx="8" fill="#1E293B" fill-opacity="0.72" stroke="#38BDF8" stroke-opacity="0.28" stroke-width="1.2"/>
+    <text x="461" y="283.5" fill="#E0F2FE" text-anchor="middle">3DS</text>
+
+    <!-- NDS -->
+    <rect x="496" y="264" width="54" height="30" rx="8" fill="#1E293B" fill-opacity="0.72" stroke="#38BDF8" stroke-opacity="0.28" stroke-width="1.2"/>
+    <text x="523" y="283.5" fill="#E0F2FE" text-anchor="middle">NDS</text>
+
+    <!-- GBA -->
+    <rect x="559" y="264" width="54" height="30" rx="8" fill="#1E293B" fill-opacity="0.72" stroke="#38BDF8" stroke-opacity="0.28" stroke-width="1.2"/>
+    <text x="586" y="283.5" fill="#E0F2FE" text-anchor="middle">GBA</text>
+
+    <!-- SNES / NES -->
+    <rect x="622" y="264" width="96" height="30" rx="8" fill="#1E293B" fill-opacity="0.72" stroke="#38BDF8" stroke-opacity="0.28" stroke-width="1.2"/>
+    <text x="670" y="283.5" fill="#E0F2FE" text-anchor="middle">SNES / NES</text>
+
+    <!-- PS3 -->
+    <rect x="727" y="264" width="52" height="30" rx="8" fill="#1E293B" fill-opacity="0.72" stroke="#38BDF8" stroke-opacity="0.28" stroke-width="1.2"/>
+    <text x="753" y="283.5" fill="#E0F2FE" text-anchor="middle">PS3</text>
+
+    <!-- PS2 -->
+    <rect x="788" y="264" width="52" height="30" rx="8" fill="#1E293B" fill-opacity="0.72" stroke="#38BDF8" stroke-opacity="0.28" stroke-width="1.2"/>
+    <text x="814" y="283.5" fill="#E0F2FE" text-anchor="middle">PS2</text>
+
+    <!-- PS1 -->
+    <rect x="849" y="264" width="52" height="30" rx="8" fill="#1E293B" fill-opacity="0.72" stroke="#38BDF8" stroke-opacity="0.28" stroke-width="1.2"/>
+    <text x="875" y="283.5" fill="#E0F2FE" text-anchor="middle">PS1</text>
+
+    <!-- PSP -->
+    <rect x="910" y="264" width="52" height="30" rx="8" fill="#1E293B" fill-opacity="0.72" stroke="#38BDF8" stroke-opacity="0.28" stroke-width="1.2"/>
+    <text x="936" y="283.5" fill="#E0F2FE" text-anchor="middle">PSP</text>
+
+    <!-- 持续扩展流金徽章 -->
+    <rect x="971" y="264" width="92" height="30" rx="8" fill="#F59E0B" fill-opacity="0.14" stroke="#FBBF24" stroke-opacity="0.45" stroke-width="1.2"/>
+    <circle cx="987" cy="279" r="3" fill="#FDE047"/>
+    <text x="998" y="283.5" fill="#FEF08A" text-anchor="start">&amp; More</text>
+  </g>
+</svg>

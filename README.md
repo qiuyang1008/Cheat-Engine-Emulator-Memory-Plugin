@@ -1,8 +1,34 @@
-# Cheat-Engine-Emulator-Memory-Plugin (EmuRPM)
+<p align="center">
+  <strong>English</strong> · <a href="README_CN.md">简体中文</a>
+</p>
 
-**English** | [简体中文](./README_CN.md)
+<p align="center">
+  <img src="assets/icon.svg" width="112" height="112" alt="EmuRPM app icon">
+</p>
 
-**Dynamic emulator memory discovery · Console-native address mapping · Custom Guest/Host mappings**
+<h1 id="emurpm" align="center">EmuRPM</h1>
+
+<h3 align="center">
+  Cheat in emulator games even easier than PC games —<br>
+  auto memory mapping, zero setup, ready in seconds.
+</h3>
+
+<p align="center">
+  <a href="https://github.com/qiuyang1008/Cheat-Engine-Emulator-Memory-Plugin/releases/latest"><img src="https://img.shields.io/github/v/release/qiuyang1008/Cheat-Engine-Emulator-Memory-Plugin?display_name=tag&sort=semver" alt="Latest release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-blue" alt="GPL-3.0 License"></a>
+  <img src="https://img.shields.io/badge/platform-Cheat%20Engine%20%7C%20Windows-5b6ee1" alt="Cheat Engine on Windows">
+  <img src="https://img.shields.io/badge/emulators-Switch%20%C2%B7%203DS%20%C2%B7%20NDS%20%C2%B7%20PSP%20%C2%B7%20SNES-7c3aed" alt="Switch, 3DS, NDS, PSP and SNES emulators">
+  <img src="https://img.shields.io/badge/Lua-CE%20autorun-FFB003" alt="Lua, Cheat Engine autorun">
+</p>
+
+<p align="center">
+  <a href="https://github.com/qiuyang1008/Cheat-Engine-Emulator-Memory-Plugin/wiki">Documentation</a> ·
+  <a href="https://github.com/qiuyang1008/Cheat-Engine-Emulator-Memory-Plugin/releases/latest">Downloads</a> ·
+  <a href="#-key-features">Features</a> ·
+  <a href="#-supported-emulators">Emulators</a> ·
+  <a href="#-installation">Installation</a> ·
+  <a href="#-quick-start">Quick Start</a>
+</p>
 
 EmuRPM is a **Cheat Engine (CE) `autorun` plugin suite for emulator memory discovery and address mapping**. It identifies supported emulator processes, resolves their game-memory regions, and exposes those regions in Cheat Engine through the corresponding console-native virtual address layout.
 

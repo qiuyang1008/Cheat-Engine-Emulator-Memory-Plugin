@@ -5,4 +5,5 @@ Thumbs.db
 dev_sync.bat
 dev_sync.ps1
 .ce_path.local
-memory.md
+.memory/
+*.miora

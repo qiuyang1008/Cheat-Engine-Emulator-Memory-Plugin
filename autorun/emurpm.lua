@@ -27,6 +27,7 @@ if emurpm.virtualSymList then
   if reinitializeSymbolhandler then pcall(reinitializeSymbolhandler, false) end
 end
 emurpm.virtualModNames = {}
+emurpm.virtualModSig = nil
 if type(emurpm.virtualEndSyms) == "table" then
   for _, symName in ipairs(emurpm.virtualEndSyms) do
     pcall(unregisterSymbol, symName)
@@ -81,6 +82,7 @@ emurpm.adapterEnableOverrides = {}
 emurpm.adapterSlotKeys        = {}
 emurpm.virtualSymList         = nil
 emurpm.virtualModNames        = {}
+emurpm.virtualModSig          = nil
 emurpm.virtualEndSyms         = {}
 emurpm.adapterModuleMeta      = {}
 emurpm.activeValidRegions     = {}

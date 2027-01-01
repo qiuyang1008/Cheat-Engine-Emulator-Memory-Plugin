@@ -25,6 +25,7 @@ function emurpm.clearVirtualModules(skipSymRefresh)
     pcall(function() if sl.destroy then sl.destroy() end end)
   end
   emurpm.virtualModNames = {}
+  emurpm.virtualModSig   = nil
 
   if type(emurpm.virtualEndSyms) == "table" then
     for _, symName in ipairs(emurpm.virtualEndSyms) do
@@ -65,19 +66,17 @@ local function rangeOverlapsAccepted(accepted, startAddr, endAddr)
 end
 
 function emurpm.syncVirtualModules()
-  local hadPrev = (emurpm.virtualSymList ~= nil)
-  emurpm.clearVirtualModules(true)
   if (not emurpm.isActive) or (not createSymbolList) then
-    if hadPrev and reinitializeSymbolhandler then
-      pcall(reinitializeSymbolhandler, false)
+    if emurpm.virtualSymList ~= nil or #(emurpm.virtualEndSyms or {}) > 0 then
+      emurpm.clearVirtualModules(false)
     end
     return
   end
   local regs = emurpm.activeValidRegions
   local meta = emurpm.adapterModuleMeta
   if (not regs) or #regs == 0 or (not meta) then
-    if hadPrev and reinitializeSymbolhandler then
-      pcall(reinitializeSymbolhandler, false)
+    if emurpm.virtualSymList ~= nil or #(emurpm.virtualEndSyms or {}) > 0 then
+      emurpm.clearVirtualModules(false)
     end
     return
   end
@@ -146,18 +145,35 @@ function emurpm.syncVirtualModules()
   tryAcceptSingleSpan(grouped.heap)
   tryAcceptSingleSpan(grouped.alias)
 
-  if #toAdd == 0 then
-    if hadPrev and reinitializeSymbolhandler then
-      pcall(reinitializeSymbolhandler, false)
+  local newSig = ""
+  if #toAdd > 0 then
+    local sigParts = {}
+    for i = 1, #toAdd do
+      local item = toAdd[i]
+      sigParts[i] = string.format("%s:%X:%X:%d", item.name, item.base, item.size, item.is64 and 1 or 0)
+    end
+    newSig = table.concat(sigParts, "|")
+  end
+
+  if emurpm.isActive and emurpm.virtualSymList ~= nil and newSig ~= "" and newSig == emurpm.virtualModSig then
+    return
+  end
+
+  if newSig == "" then
+    if emurpm.virtualSymList ~= nil or #(emurpm.virtualEndSyms or {}) > 0 then
+      emurpm.clearVirtualModules(false)
     end
     return
   end
+
+  emurpm.clearVirtualModules(true)
 
   local ok, sl = pcall(function()
     local list = createSymbolList()
     if not list then return nil end
     for _, item in ipairs(toAdd) do
-      list.addModule(item.name, item.name, item.base, item.size, item.is64)
+      local ceModSize = math.min(item.size, 0xFFFFF000)
+      list.addModule(item.name, item.name, item.base, ceModSize, item.is64)
     end
     list.register()
     return list
@@ -174,6 +190,7 @@ function emurpm.syncVirtualModules()
     end
     emurpm.virtualModNames = modNames
     emurpm.virtualEndSyms  = endSyms
+    emurpm.virtualModSig   = newSig
     if reinitializeSymbolhandler then
       pcall(reinitializeSymbolhandler, false)
     end
