@@ -14,11 +14,10 @@
 </h3>
 
 <p align="center">
-  <a href="https://github.com/qiuyang1008/Cheat-Engine-Emulator-Memory-Plugin/releases/latest"><img src="https://img.shields.io/github/v/release/qiuyang1008/Cheat-Engine-Emulator-Memory-Plugin?display_name=tag&sort=semver" alt="最新版本"></a>
+  <a href="https://github.com/qiuyang1008/Cheat-Engine-Emulator-Memory-Plugin/releases/latest"><img src="https://img.shields.io/github/v/release/qiuyang1008/Cheat-Engine-Emulator-Memory-Plugin?display_name=tag&sort=semver&color=FFB003" alt="最新版本"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-blue" alt="GPL-3.0 许可证"></a>
   <img src="https://img.shields.io/badge/platform-Cheat%20Engine%20%7C%20Windows-5b6ee1" alt="Cheat Engine · Windows">
-  <img src="https://img.shields.io/badge/emulators-Switch%20%C2%B7%203DS%20%C2%B7%20NDS%20%C2%B7%20PSP%20%C2%B7%20SNES-7c3aed" alt="支持 Switch、3DS、NDS、PSP 和 SNES 模拟器">
-  <img src="https://img.shields.io/badge/Lua-CE%20autorun-FFB003" alt="Lua · Cheat Engine autorun">
+  <img src="https://img.shields.io/badge/emulators-Switch%20%C2%B7%203DS%20%C2%B7%20NDS%20%C2%B7%20PSP%20%C2%B7%20SNES%20%C2%B7%20NES-7c3aed" alt="支持 Switch、3DS、NDS、PSP、SNES 和 NES 模拟器">
 </p>
 
 <p align="center">
@@ -106,6 +105,32 @@ EmuRPM 是一款让**模拟器内存用起来和 PC 游戏一样简单**的 Chea
 3. 重启 **Cheat Engine**，顶部菜单栏会出现 **`Emulator Memory`**。
 
 > **升级说明：** v3.0.x–v3.2.x 可在 CE 顶部菜单通过 **`Emulator Memory → 关于与更新 → 检查更新`** 直接在线升级。v2.x 及更早版本需用最新 Release ZIP 手动覆盖一次。
+
+目录结构示例：
+
+```text
+Cheat Engine/autorun/
+├── emurpm.lua
+└── emurpm/
+    ├── updater.lua
+    ├── core/
+    │   ├── i18n.lua
+    │   ├── hooks.lua
+    │   ├── types.lua
+    │   ├── mapper.lua
+    │   └── ui.lua
+    ├── lang/
+    │   ├── en.lua
+    │   └── zh_cn.lua
+    └── adapters/
+        ├── azahar.lua
+        ├── eden.lua
+        ├── melonds.lua
+        ├── mesen.lua
+        ├── ppsspp.lua
+        ├── ryubing.lua
+        └── snes9x.lua
+```
 
 ## 🚀 快速开始
 

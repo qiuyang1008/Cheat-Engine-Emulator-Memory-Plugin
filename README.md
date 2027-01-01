@@ -14,11 +14,10 @@
 </h3>
 
 <p align="center">
-  <a href="https://github.com/qiuyang1008/Cheat-Engine-Emulator-Memory-Plugin/releases/latest"><img src="https://img.shields.io/github/v/release/qiuyang1008/Cheat-Engine-Emulator-Memory-Plugin?display_name=tag&sort=semver" alt="Latest release"></a>
+  <a href="https://github.com/qiuyang1008/Cheat-Engine-Emulator-Memory-Plugin/releases/latest"><img src="https://img.shields.io/github/v/release/qiuyang1008/Cheat-Engine-Emulator-Memory-Plugin?display_name=tag&sort=semver&color=FFB003" alt="Latest release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-blue" alt="GPL-3.0 License"></a>
   <img src="https://img.shields.io/badge/platform-Cheat%20Engine%20%7C%20Windows-5b6ee1" alt="Cheat Engine on Windows">
-  <img src="https://img.shields.io/badge/emulators-Switch%20%C2%B7%203DS%20%C2%B7%20NDS%20%C2%B7%20PSP%20%C2%B7%20SNES-7c3aed" alt="Switch, 3DS, NDS, PSP and SNES emulators">
-  <img src="https://img.shields.io/badge/Lua-CE%20autorun-FFB003" alt="Lua, Cheat Engine autorun">
+  <img src="https://img.shields.io/badge/emulators-Switch%20%C2%B7%203DS%20%C2%B7%20NDS%20%C2%B7%20PSP%20%C2%B7%20SNES%20%C2%B7%20NES-7c3aed" alt="Switch, 3DS, NDS, PSP, SNES and NES emulators">
 </p>
 
 <p align="center">
@@ -106,6 +105,32 @@ Region names, detection details and adapter notes live in the **[Supported Emula
 3. Restart **Cheat Engine** — an **`Emulator Memory`** menu appears in the top menu bar.
 
 > **Upgrading:** v3.0.x–v3.2.x can update inside Cheat Engine via **`Emulator Memory → About & Updates → Check for Updates`**. v2.x or earlier needs a one-time manual overwrite with the latest Release ZIP.
+
+Expected directory layout:
+
+```text
+Cheat Engine/autorun/
+├── emurpm.lua
+└── emurpm/
+    ├── updater.lua
+    ├── core/
+    │   ├── i18n.lua
+    │   ├── hooks.lua
+    │   ├── types.lua
+    │   ├── mapper.lua
+    │   └── ui.lua
+    ├── lang/
+    │   ├── en.lua
+    │   └── zh_cn.lua
+    └── adapters/
+        ├── azahar.lua
+        ├── eden.lua
+        ├── melonds.lua
+        ├── mesen.lua
+        ├── ppsspp.lua
+        ├── ryubing.lua
+        └── snes9x.lua
+```
 
 ## 🚀 Quick Start
 
